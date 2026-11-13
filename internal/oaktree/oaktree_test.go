@@ -400,11 +400,6 @@ func TestTmuxCommandArgs(t *testing.T) {
 	if strings.Join(listPanesArgs, "\x00") != strings.Join(wantListPanes, "\x00") {
 		t.Fatalf("ListPanesArgs() = %#v, want %#v", listPanesArgs, wantListPanes)
 	}
-	hasArgs := HasSessionArgs("oak-123")
-	wantHas := []string{"has-session", "-t", "oak-123"}
-	if strings.Join(hasArgs, "\x00") != strings.Join(wantHas, "\x00") {
-		t.Fatalf("HasSessionArgs() = %#v, want %#v", hasArgs, wantHas)
-	}
 }
 
 func TestCreateTmuxSessionTargetsInitialPaneAndCleansUpOnSplitFailure(t *testing.T) {

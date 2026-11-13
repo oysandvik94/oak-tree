@@ -200,14 +200,17 @@ The dashboard reads worktree and upstream state from each session workdir with `
 
 ## Close
 
+The dashboard requires `x`, then `y` to confirm. `oak-tree close <session-id>` uses the same close policy, including when called outside tmux with `TMUX` unset.
+
 Closing a session:
 
-1. Confirms the selected session in the dashboard.
-2. Kills the tmux session if it still exists.
-3. If the session owns a worktree, checks for dirty changes.
-4. Refuses cleanup for dirty worktrees by default.
-5. Removes the worktree through git worktree commands.
-6. Prunes stale git worktree metadata.
-7. Marks the oak-tree session closed or removes the state file, depending on the implementation choice.
+1. Checks an existing oak-tree-owned worktree for dirty changes. Dirty or unreadable worktrees block close before any client is moved or session is killed.
+2. Resolves the exact live tmux session and lists only its attached clients, independently of the caller's current session.
+3. If clients are attached, chooses another live oak-tree-managed session. The dashboard's next/previous visible-session preference wins when available; otherwise the first managed tmux session in ascending name order is used. Stale records, replaced sessions, the closing session, and unmanaged tmux sessions are not fallbacks.
+4. Switches each target client explicitly by identity. A synchronous tmux guard skips clients that disconnected, were replaced, or independently moved elsewhere. Clients attached to unrelated sessions are never moved.
+5. Verifies no clients remain, then uses a synchronous tmux attachment guard to kill only the original, unattached session. A client attaching just before the kill blocks it.
+6. Removes the owned worktree, prunes git worktree metadata, and removes the oak-tree session record. Missing tmux sessions and missing owned worktrees do not prevent stale-state cleanup; an unavailable tmux server must be distinguishable from a failed inspection.
+
+An attached session with no surviving managed fallback is not closed. Open another oak-tree session, or explicitly switch/detach its clients, then retry. Unattached sessions need no fallback. Inspection, switch, or kill failures keep the worktree and session record for retry. Some clients may already have switched when a later step fails; they remain where they are rather than being moved back. A disappearing target permits cleanup after its absence is confirmed; a disappearing fallback aborts while any target client remains. A changed target identity blocks cleanup.
 
 The local branch is kept.
