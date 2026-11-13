@@ -90,6 +90,32 @@ The browser sources, original voxel builders and vendored Three.js r170 modules 
 
 Keep browser screenshots, test state, and authentication records outside the checkout. Because assets are embedded, an already-running office server keeps its original frontend until it is restarted with the rebuilt binary; refreshing the browser alone cannot update it.
 
+## Dashboard Snapshot Setup and Checks
+
+Snapshot export has no Go/npm build dependency, but needs an optional Node.js runtime, Playwright and its matching Chromium at execution time. Install these deliberately in a tooling directory **outside the checkout**, for example:
+
+```sh
+npm install --prefix "$HOME/.local/share/oak-tree-capture" playwright
+"$HOME/.local/share/oak-tree-capture/node_modules/.bin/playwright" install chromium
+export NODE_PATH="$HOME/.local/share/oak-tree-capture/node_modules"
+```
+
+If Chromium is managed separately, `PLAYWRIGHT_CHROMIUM_EXECUTABLE` selects its installed executable; keep it compatible with Playwright. The host must support Chromium's sandbox, its required OS libraries (WebGL is not needed for text export). Missing dependencies or unsupported rendering are reported without installing packages, changing system settings or retrying with unsafe flags. The legacy gym browser script's sandbox/SwiftShader overrides are **not** capture defaults.
+
+Go snapshot checks use synthetic state and temporary files. They compare the complete exported text with production DashboardModel.View(), cover all five columns, folded groups, selected cached PR/CI, frozen ages, ANSI colors/escaping/wide and combining graphemes, byte/mode/mtime preservation, no bridge/command contact, atomic publication, blank/invalid PNGs, cleanup, missing Node/Playwright and cancellation:
+
+```sh
+go test ./internal/oaktree ./cmd -run 'TestDashboardSnapshot' -count=1
+```
+
+Opt into real browser checks only after the optional dependencies exist:
+
+```sh
+OAK_TREE_SNAPSHOT_BROWSER=1 go test ./internal/oaktree ./cmd -run 'TestDashboardSnapshot' -count=1 -v
+```
+
+These checks require successful sandboxed nonblank captures at reference (2048×803), desktop (1440×1100) and narrow (390×844) dimensions, with all network traffic denied, profile cleanup and blank-terminal failure checks. They fail, rather than silently weakening the sandbox, on unsupported hosts. `OAK_TREE_SNAPSHOT_PREVIEW_DIR` can point to an existing private directory outside the checkout to retain synthetic desktop/mobile images for visual review. No real state or authentication record is used. For the command and JSON contract, see [exporting the dashboard as PNG](session-lifecycle.md#exporting-the-dashboard-as-png).
+
 ## Usage Accounting
 
 The dashboard deliberately parses the pinned `ccusage@20.0.20 session --json` Pi row schema and fails its refresh on a schema change rather than guessing field aliases. Its cost is scoped to the Pi session IDs stored on that oak-tree session; it is not the global Waybar amount.

@@ -599,6 +599,7 @@ type DashboardModel struct {
 	officeOpening        bool
 	kanbanBoardSessionID string
 	statusSeenAt         map[string]time.Time
+	snapshotAt           time.Time
 }
 
 func NewDashboardModel(svc *Service, cfg Config) DashboardModel {
@@ -1712,6 +1713,13 @@ func (m DashboardModel) updateCreate(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m DashboardModel) renderTime() time.Time {
+	if !m.snapshotAt.IsZero() {
+		return m.snapshotAt
+	}
+	return time.Now()
+}
+
 func (m DashboardModel) View() tea.View {
 	dim := lipgloss.NewStyle().Foreground(lipgloss.Color("246"))
 	outerWidth := m.width
@@ -1994,7 +2002,7 @@ func (m DashboardModel) renderCampfireRail(width, height int) string {
 	remaining := max(0, height-3)
 	for _, item := range items {
 		kind, color := campfireKindStyle(item.message.Kind)
-		age := formatRelativeAge(item.message.At, time.Now())
+		age := formatRelativeAge(item.message.At, m.renderTime())
 		project := strings.TrimSpace(item.project)
 		if project == "" {
 			project = "session"
@@ -2225,7 +2233,7 @@ func (m DashboardModel) renderKanbanCard(session Session, selected bool, width i
 		prBadge = renderTableCell(tableChipCell(label, color, tableChipBackground(color)), min(titleWidth, lipgloss.Width(label)), background, false)
 		meta = append(meta, fmt.Sprintf("#%d", session.PR.Number))
 	}
-	if age := sessionParkedAge(session, time.Now()); age != "" {
+	if age := sessionParkedAge(session, m.renderTime()); age != "" {
 		meta = append(meta, "age "+age)
 	}
 	if session.GitStatus != nil {
@@ -2673,7 +2681,7 @@ func (m DashboardModel) renderPRInspector(width int) string {
 	maxLeftWidth := max(1, width-lipgloss.Width(commands)-2)
 	left := badge
 	remaining := maxLeftWidth - lipgloss.Width(left)
-	age := formatRelativeAge(info.RefreshedAt, time.Now())
+	age := formatRelativeAge(info.RefreshedAt, m.renderTime())
 	ageText := ""
 	if age != "" {
 		candidate := lipgloss.NewStyle().Foreground(lipgloss.Color("244")).Render("refreshed " + age)

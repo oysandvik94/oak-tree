@@ -119,6 +119,34 @@ Display names are stored separately from fallback labels in the session's option
 
 After the architect's first interactive prompt (or the single agent's prompt), oak-tree makes one background naming attempt. It prefers an inexpensive scoped model from the active provider, or an available same-provider model when no scope is configured. If no suitable small model exists, it uses the session's current model. Up to 4,000 characters of the first prompt are sent, with a 48-token output limit and a 15-second timeout; this additional call may incur cost. Missing models, failed requests and empty responses leave the useful fallback visible and show a non-blocking warning. The prompt continues without waiting for naming. A manual Pi `/name`, including a deliberate clear, takes precedence over an in-flight automatic title. Existing conversations are not backfilled from old prompts. Existing Pi processes need an idle `/reload` after the managed extension is refreshed.
 
+## Exporting the dashboard as PNG
+
+```sh
+oak-tree snapshot --output /private/exports/dashboard.png --width 2048 --height 803
+# Select a session to show its cached PR inspector:
+oak-tree snapshot --output /private/exports/dashboard.png --session <session-id>
+```
+
+This exports the **actual Bubble Tea kanban dashboard**: QUESTION, WORKING, READY, REVIEW and BLOCKED columns, folded coordination groups, the selected session's cached PR inspector and the key footer. It calls the production `DashboardModel.View()` once and rasterizes its ANSI-styled terminal cells; there is no second implementation of cards or layout. It is **not** the browser Office/gym.
+
+`--output` is required and its parent must exist. Width/height default to 1440×1100, each between 320 and 4096 pixels. `--timeout` defaults to `45s`, with a maximum of `2m` (browser cleanup may take five more seconds). Terminal columns/rows are derived from image dimensions; narrow images use at least 100 columns and scale down to fit, rather than inventing a different mobile dashboard. Prefer wide images for readable text. Cards outside the native TUI viewport can be clipped, exactly as in the dashboard.
+
+The export always uses kanban mode and respects the persisted Campfire visibility preference. `--session` takes an exact persisted session ID; absent that flag, selection follows normal dashboard startup ordering. A folded participant normalizes to its organizer as in the live dashboard. It does not scrape a live popup's transient selection, expanded groups, open dialogs, terminal font, wallpaper or visual effects. A local monospace font and a fixed dark background are used; font appearance can vary by host.
+
+On success stdout contains one JSON object, suitable for a local caller to fetch and attach the image:
+
+```json
+{"path":"/private/exports/dashboard.png","timestamp":"2026-01-01T12:00:00Z","warnings":["Frozen persisted state; not live. No agents, tmux, git or GitHub were contacted.","Git working-tree status is unavailable; PR and usage use persisted caches only. Off-screen cards may be clipped."]}
+```
+
+`path` is absolute; `timestamp` identifies the frozen data, not screenshot completion; `warnings` is always an array. The image also labels that UTC timestamp, frozen/not-live status, missing live git data and status records older than ten minutes or without a timestamp. Old status records do not necessarily mean a disconnected agent. PR/CI and usage metadata come only from persisted caches and may be stale; the inspector shows its cached refresh age.
+
+Capture directly reads session, Campfire, coordination, dashboard-preference and usage-cache files without creating directories, changing modes or updating state. It requires two consecutive equal file collections with bounded retries. Files are individually atomic, not a cross-file transaction: this is a stable observed collection, not a simultaneous transactional instant. The model has no service, never runs `Init`/`Update` or a Bubble Tea program, and freezes relative ages and the animation frame. It cannot run tmux, attach/kill/switch clients, contact agents/bridges, probe git, refresh PRs or invoke usage tooling. Office history/authentication and `office.json` are not read.
+
+An optional external Node.js/Playwright installation and matching sandbox-capable Chromium are needed only to rasterize terminal text; **WebGL is not required**. See [snapshot setup and checks](development.md#dashboard-snapshot-setup-and-checks). No dependency is installed or downloaded automatically. HTML is escaped; non-SGR terminal controls and hyperlinks are discarded; wide/combining graphemes keep terminal-cell widths. Private HTML travels only over stdin into a fresh browser context with page scripts disabled, a restrictive CSP and all network requests blocked. No HTTP listener, token or live Office API is involved, and existing Office security remains unchanged. Chromium's sandbox stays enabled; no `--no-sandbox` or unsafe SwiftShader flags are added.
+
+Missing dependencies, unsupported sandbox environments, invalid/blank terminal renders or PNGs, cancellation and deadlines fail nonzero with stderr and no success JSON. An existing output stays intact on failure; success atomically replaces it with a mode-0600 PNG. Browser/context, temporary profile and output staging files are cleaned up on success and failure. Output can contain private project names, tasks, PR metadata and Campfire history: keep it outside public checkouts and share it only with the intended recipient.
+
 ## Agent Office
 
 Press `f` from the dashboard, or run `oak-tree office`, to open the local browser office. The dashboard remains available for session management. Oak Athletic uses embedded voxel geometry and pixel textures in a WebGL2 view and needs neither terminal graphics support nor a JavaScript build step. Opening it requires a browser and `xdg-open`.

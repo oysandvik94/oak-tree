@@ -77,6 +77,14 @@ Outside tmux:
 oak-tree
 ```
 
+## Export A Dashboard PNG
+
+```sh
+oak-tree snapshot --output /private/exports/dashboard.png --width 2048 --height 803
+```
+
+Exports the actual kanban TUI with frozen persisted state, without attaching to tmux or contacting agents. Optional external Playwright/Chromium is required; nothing is downloaded automatically. See [the output contract and safety limits](docs/session-lifecycle.md#exporting-the-dashboard-as-png).
+
 ## Create A Session
 
 From the dashboard, press `n`.

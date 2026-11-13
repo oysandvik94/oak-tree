@@ -27,7 +27,7 @@ func Execute() {
 }
 
 func init() {
-	rootCmd.AddCommand(newNewCommand(), newCloseCommand(), newHookCommand(), newPopupCommand(), newCoordinationCommand(), newOfficeCommand())
+	rootCmd.AddCommand(newNewCommand(), newCloseCommand(), newHookCommand(), newPopupCommand(), newCoordinationCommand(), newOfficeCommand(), newSnapshotCommand())
 }
 
 func newService() (*oaktree.Service, error) {
