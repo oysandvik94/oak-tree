@@ -2,8 +2,10 @@ package oaktree
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -97,20 +99,8 @@ func KillSessionArgs(target string) []string {
 	return []string{"kill-session", "-t", target}
 }
 
-func HasSessionArgs(target string) []string {
-	return []string{"has-session", "-t", target}
-}
-
-func ListSessionNamesArgs() []string {
-	return []string{"list-sessions", "-F", "#{session_name}"}
-}
-
 func SwitchSessionArgs(target string) []string {
 	return []string{"switch-client", "-t", target}
-}
-
-func CurrentSessionArgs() []string {
-	return []string{"display-message", "-p", "#{client_session}"}
 }
 
 func AttachSessionArgs(target string) []string {
@@ -225,19 +215,103 @@ func KillTmuxSession(ctx context.Context, runner Runner, target string) error {
 	return runner.Run(ctx, "tmux", KillSessionArgs(target)...)
 }
 
-func HasTmuxSession(ctx context.Context, runner Runner, target string) bool {
-	return runner.Run(ctx, "tmux", HasSessionArgs(target)...) == nil
+func ListTmuxSessions(ctx context.Context, runner Runner) ([]TmuxSession, error) {
+	output, err := runner.Output(ctx, "tmux", "list-sessions", "-F", "#{session_id}\t#{session_name}")
+	if err != nil {
+		message := err.Error()
+		var commandErr *commandError
+		if errors.As(err, &commandErr) {
+			message = commandErr.stderr
+		}
+		message = strings.TrimSpace(message)
+		if strings.HasPrefix(message, "no server running on ") || message == "no sessions" ||
+			(strings.HasPrefix(message, "error connecting to ") && strings.Contains(message, "(No such file or directory)")) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var sessions []TmuxSession
+	for _, line := range strings.Split(strings.TrimSuffix(string(output), "\n"), "\n") {
+		if line == "" {
+			continue
+		}
+		fields := strings.Split(line, "\t")
+		if len(fields) != 2 || !validTmuxSessionID(fields[0]) || fields[1] == "" {
+			return nil, fmt.Errorf("invalid tmux session listing: %q", line)
+		}
+		sessions = append(sessions, TmuxSession{ID: fields[0], Name: fields[1]})
+	}
+	return sessions, nil
 }
 
-func CurrentTmuxSession(ctx context.Context, runner Runner) (string, error) {
-	if os.Getenv("TMUX") == "" {
-		return "", nil
-	}
-	output, err := runner.Output(ctx, "tmux", CurrentSessionArgs()...)
+type TmuxClient struct {
+	Name    string
+	PID     string
+	Created string
+}
+
+func ListTmuxClients(ctx context.Context, runner Runner, target string) ([]TmuxClient, error) {
+	output, err := runner.Output(ctx, "tmux", "list-clients", "-t", target, "-F", "#{client_name}\t#{client_pid}\t#{client_created}")
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return strings.TrimSpace(string(output)), nil
+	var clients []TmuxClient
+	for _, line := range strings.Split(strings.TrimSuffix(string(output), "\n"), "\n") {
+		if line == "" {
+			continue
+		}
+		fields := strings.Split(line, "\t")
+		if len(fields) != 3 || fields[0] == "" || !positiveTmuxNumber(fields[1]) || !positiveTmuxNumber(fields[2]) {
+			return nil, fmt.Errorf("invalid tmux client listing: %q", line)
+		}
+		clients = append(clients, TmuxClient{Name: fields[0], PID: fields[1], Created: fields[2]})
+	}
+	return clients, nil
+}
+
+func SwitchTmuxClient(ctx context.Context, runner Runner, client TmuxClient, source, target string) error {
+	if !validTmuxSessionID(source) || !validTmuxSessionID(target) || source == target ||
+		client.Name == "" || !positiveTmuxNumber(client.PID) || !positiveTmuxNumber(client.Created) {
+		return fmt.Errorf("invalid tmux client switch identity")
+	}
+	// L: preserves the target session's format context, so compare each client's
+	// actual session name, not session_id. The synchronous -F branch and switch
+	// run in one server queue without yielding to another client's commands.
+	name := strings.NewReplacer("#", "##", ",", "#,", "}", "#}").Replace(client.Name)
+	condition := fmt.Sprintf("#{L:#{?#{&&:#{&&:#{==:#{client_pid},%s},#{==:#{client_created},%s}},#{&&:#{==:#{client_name},%s},#{==:#{client_session},#{session_name}}}},1,}}", client.PID, client.Created, name)
+	command := "switch-client -c " + shellQuote(client.Name) + " -t " + shellQuote(target)
+	return runner.Run(ctx, "tmux", "if-shell", "-F", "-t", source, condition, command)
+}
+
+func KillUnattachedTmuxSession(ctx context.Context, runner Runner, target string) error {
+	if !validTmuxSessionID(target) {
+		return fmt.Errorf("invalid tmux session identity")
+	}
+	// Keep the final attachment check in tmux's synchronous command queue. A
+	// separate list-clients followed by kill-session could detach a new client.
+	command := "kill-session -t " + shellQuote(target) + " ; display-message -p oak-close-done"
+	output, err := runner.Output(ctx, "tmux", "if-shell", "-F", "-t", target,
+		"#{==:#{session_attached},0}", command, "display-message -p oak-close-attached")
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(output)) != "oak-close-done" {
+		return fmt.Errorf("refusing to kill a session while clients may still be attached; switch them elsewhere and retry")
+	}
+	return nil
+}
+
+func validTmuxSessionID(id string) bool {
+	if len(id) < 2 || id[0] != '$' {
+		return false
+	}
+	_, err := strconv.ParseUint(id[1:], 10, 64)
+	return err == nil
+}
+
+func positiveTmuxNumber(value string) bool {
+	number, err := strconv.ParseUint(value, 10, 64)
+	return err == nil && number > 0
 }
 
 func SwitchTmuxSession(ctx context.Context, runner Runner, target string) error {

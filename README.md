@@ -139,7 +139,7 @@ p          refresh PR for selected session
 q          quit
 ```
 
-When closing, press `y` to confirm. If the dashboard popup is running from the session being closed, oak-tree switches the tmux client to a nearby remaining session before killing it. Kanban view groups sessions into `QUESTION`, `WORKING`, `READY`, `REVIEW`, and `BLOCKED` columns while keeping the same selection and actions. The last selected view is restored the next time the dashboard opens.
+When closing, press `y` to confirm. Oak-tree moves all clients attached to the closing session to another live managed session, preferring the nearby dashboard session. If no fallback exists, an attached session is kept rather than silently detaching its clients. Kanban view groups sessions into `QUESTION`, `WORKING`, `READY`, `REVIEW`, and `BLOCKED` columns while keeping the same selection and actions. The last selected view is restored the next time the dashboard opens.
 
 ## Browser Office
 
@@ -256,12 +256,13 @@ User configuration is stored separately under:
 
 When you close a session, oak-tree:
 
-1. Kills the tmux session.
-2. Removes the managed Git worktree if oak-tree created one.
-3. Runs `git worktree prune`.
-4. Keeps the local branch.
+1. Refuses dirty managed worktrees before moving clients or killing anything.
+2. Moves attached clients to another live oak-tree session: the dashboard neighbor when available, otherwise the first managed tmux session by name. CLI close uses the same policy even outside tmux.
+3. Verifies clients have left and kills only the unattached target session. With attached clients but no fallback, close is refused.
+4. Removes the managed Git worktree if oak-tree created one and runs `git worktree prune`.
+5. Removes the session record and keeps the local branch.
 
-Dirty managed worktrees are refused by default, so changes are not silently removed.
+Client-inspection, switch, or kill failures keep the worktree and session record for retry; clients already switched stay in their new session. Missing tmux sessions or owned worktrees allow stale-state cleanup.
 
 ## Debugging
 

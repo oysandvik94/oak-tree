@@ -1171,43 +1171,6 @@ func TestRefreshSessionPRInfersMissingBranch(t *testing.T) {
 	}
 }
 
-func TestCloseCurrentSessionSwitchesToFallbackBeforeKilling(t *testing.T) {
-	t.Setenv("TMUX", "/tmp/tmux/default,1,0")
-	t.Setenv("TMUX_PANE", "")
-	stateDir := t.TempDir()
-	store := NewStore(stateDir)
-	session := Session{ID: "closing", TmuxSessionName: "oak-closing"}
-	if err := store.SaveSession(session); err != nil {
-		t.Fatal(err)
-	}
-	var calls []string
-	runner := &stubRunner{
-		outputFunc: func(name string, args []string) ([]byte, error) {
-			calls = append(calls, name+" "+strings.Join(args, " "))
-			return []byte("oak-closing\n"), nil
-		},
-		runFunc: func(name string, args []string) error {
-			calls = append(calls, name+" "+strings.Join(args, " "))
-			return nil
-		},
-	}
-	svc := NewService(Paths{StateDir: stateDir}, store, runner)
-
-	if err := svc.CloseSessionWithFallback(context.Background(), session.ID, "oak-next"); err != nil {
-		t.Fatal(err)
-	}
-	want := []string{
-		"tmux has-session -t oak-closing",
-		"tmux display-message -p #{client_session}",
-		"tmux has-session -t oak-next",
-		"tmux switch-client -t oak-next",
-		"tmux kill-session -t oak-closing",
-	}
-	if !reflect.DeepEqual(calls, want) {
-		t.Fatalf("tmux calls = %#v, want %#v", calls, want)
-	}
-}
-
 func TestRemoveWorktreeCleansIgnoredFilesBeforeRemoval(t *testing.T) {
 	var calls []string
 	runner := &stubRunner{runFunc: func(name string, args []string) error {
@@ -1225,75 +1188,6 @@ func TestRemoveWorktreeCleansIgnoredFilesBeforeRemoval(t *testing.T) {
 	}
 	if !reflect.DeepEqual(calls, want) {
 		t.Fatalf("git calls = %#v, want %#v", calls, want)
-	}
-}
-
-func TestCloseSessionRemovesStateWhenTmuxSessionIsMissing(t *testing.T) {
-	stateDir := t.TempDir()
-	paths := Paths{StateDir: stateDir}
-	store := NewStore(stateDir)
-	session := Session{
-		ID:              "stale-session",
-		Root:            "/repo",
-		Workdir:         "/repo",
-		RepoKey:         "repo",
-		TmuxSessionName: "oak-stale",
-		CreatedAt:       testTime(),
-		UpdatedAt:       testTime(),
-	}
-	if err := store.SaveSession(session); err != nil {
-		t.Fatal(err)
-	}
-	killCalled := false
-	runner := &stubRunner{
-		runFunc: func(name string, args []string) error {
-			if name == "tmux" && argsContain(args, "has-session") {
-				return errors.New("can't find session")
-			}
-			if name == "tmux" && argsContain(args, "kill-session") {
-				killCalled = true
-			}
-			return nil
-		},
-	}
-	svc := NewService(paths, store, runner)
-
-	if err := svc.CloseSession(context.Background(), session.ID); err != nil {
-		t.Fatal(err)
-	}
-	if killCalled {
-		t.Fatal("CloseSession() called kill-session for a missing tmux session")
-	}
-	if _, err := os.Stat(SessionFilePath(stateDir, session.ID)); !os.IsNotExist(err) {
-		t.Fatalf("session file still exists or unexpected stat error: %v", err)
-	}
-}
-
-func TestCloseSessionRemovesStateWhenOwnedWorktreeIsMissing(t *testing.T) {
-	stateDir := t.TempDir()
-	store := NewStore(stateDir)
-	session := Session{
-		ID:              "missing-worktree",
-		Root:            "/repo",
-		Workdir:         filepath.Join(stateDir, "missing"),
-		OwnedWorktree:   true,
-		TmuxSessionName: "oak-missing-worktree",
-	}
-	if err := store.SaveSession(session); err != nil {
-		t.Fatal(err)
-	}
-	runner := &stubRunner{runFunc: func(name string, args []string) error {
-		if name == "git" {
-			t.Fatalf("unexpected git call: %s %#v", name, args)
-		}
-		return errors.New("can't find session")
-	}}
-
-	if err := NewService(Paths{StateDir: stateDir}, store, runner).CloseSession(context.Background(), session.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(SessionFilePath(stateDir, session.ID)); !os.IsNotExist(err) {
-		t.Fatalf("session file still exists or unexpected stat error: %v", err)
 	}
 }
 

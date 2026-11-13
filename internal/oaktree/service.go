@@ -403,20 +403,13 @@ func (s *Service) CloseSessionWithFallback(ctx context.Context, id, fallbackTmux
 			return fmt.Errorf("refusing to remove dirty worktree %s", session.Workdir)
 		}
 	}
-	if HasTmuxSession(ctx, s.Exec, session.TmuxSessionName) {
-		current, err := CurrentTmuxSession(ctx, s.Exec)
-		if err != nil {
-			return fmt.Errorf("detect current tmux session: %w", err)
-		}
-		if current == session.TmuxSessionName && fallbackTmuxSession != "" {
-			if !HasTmuxSession(ctx, s.Exec, fallbackTmuxSession) {
-				return fmt.Errorf("fallback tmux session %s is unavailable", fallbackTmuxSession)
-			}
-			if err := SwitchTmuxSession(ctx, s.Exec, fallbackTmuxSession); err != nil {
-				return fmt.Errorf("switch to fallback tmux session %s: %w", fallbackTmuxSession, err)
-			}
-		}
-		if err := KillTmuxSession(ctx, s.Exec, session.TmuxSessionName); err != nil {
+	if err := s.closeTmuxSession(ctx, *session, fallbackTmuxSession); err != nil {
+		return err
+	}
+	if removeWorktree {
+		if _, err := os.Stat(session.Workdir); os.IsNotExist(err) {
+			removeWorktree = false
+		} else if err != nil {
 			return err
 		}
 	}
