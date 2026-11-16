@@ -10,7 +10,8 @@ function beginMoment(a,b,type,time) {
   for(const [actor,partner] of [[a,b],[b,a]]) {
     const dx=partner.position.x-actor.position.x,dz=partner.position.z-actor.position.z;
     actor.partnerMoment={type,partnerId:partner.data.id,startedAt:time,duration:type==='fist-bump'?2.2:2.8,
-      hand:dx>0?1:0,target:[dx/1.7,.43,dz/1.7+.28],giver:Boolean(actor.data.spotting)};
+      hand:type==='plate-handoff'?(actor.data.spotting?0:1):dx>0?1:0,target:[dx/1.7,.43,dz/1.7+.28],giver:Boolean(actor.data.spotting),
+      worldTarget:type==='plate-handoff'?{x:(actor.position.x+partner.position.x)/2,y:1.25,z:(actor.position.z+partner.position.z)/2}:null,facing:Math.atan2(dx,dz)};
   }
 }
 
@@ -19,15 +20,14 @@ export function updatePartners(actors,time) {
     actor.company=null;
     const peer=actors.get(actor.data.partnerId);
     if(actor.state!=='ready'||!peer||peer.state!=='ready')actor.pendingBump=false;
-    if(actor.state!=='working')actor.carryingPlate=false;
     const moment=actor.partnerMoment;
     if(!moment)continue;
     const partner=actors.get(moment.partnerId);
     const valid=partner&&!actor.event&&!partner.event&&!actor.path.length&&!partner.path.length&&
       (moment.type==='fist-bump'?actor.state==='ready'&&partner.state==='ready':actor.state==='working'&&partner.state==='working'&&
-        (moment.giver?actor.data.spotting===partner.data.id:partner.data.spotting===actor.data.id));
+        (moment.giver?actor.data.spotting===partner.data.id&&partner.loading?.stage==='handoff':partner.data.spotting===actor.data.id&&actor.loading?.stage==='handoff'));
     if(!valid||time>=moment.startedAt+moment.duration) {
-      if(valid&&moment.type==='plate-handoff'&&!moment.giver){actor.carryingPlate=true;actor.carryHand=moment.hand;}
+      if(valid&&moment.type==='plate-handoff'&&!moment.giver)actor.loading.received=true;
       actor.partnerMoment=null;
     }
   }
@@ -45,8 +45,8 @@ export function updatePartners(actors,time) {
       continue;
     }
     const lifter=actor.data.spotting?partner:actor,spotter=lifter===actor?partner:actor;
-    if(spotter.data.spotting!==lifter.data.id||lifter.state!=='working'||lifter.station.kind!=='floor'||lifter.partnerMoment||spotter.partnerMoment)continue;
-    if(lifter.handoffAt===lifter.arrivedAt||time-lifter.arrivedAt<.4||lifter.carryingPlate)continue;
-    lifter.handoffAt=lifter.arrivedAt;beginMoment(lifter,spotter,'plate-handoff',time);
+    if(spotter.data.spotting!==lifter.data.id||lifter.loading?.stage!=='waiting'||lifter.partnerMoment||spotter.partnerMoment)continue;
+    lifter.loading.stage='handoff';lifter.loading.startedAt=time;
+    beginMoment(lifter,spotter,'plate-handoff',time);
   }
 }

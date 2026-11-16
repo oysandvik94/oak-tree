@@ -29,6 +29,19 @@ export function todoLoad(todo) {
   return todo ? {completed:todo.completed,level:Math.min(4,todo.completed)} : null;
 }
 
+export function plateLoadingFor(station,level) {
+  const sleeve={
+    'squat-rack':{x:1.02,y:1.54,z:0},
+    'deadlift-platform':{x:1.02,y:.415,z:0},
+    'bench-press':{x:1.02,y:1.45,z:-1.4},
+    'leg-press':{x:.95,y:.85,z:1.5},
+  }[station.kind];
+  if(!sleeve)return null;
+  const target={x:station.position.x+sleeve.x+level*.16,y:sleeve.y,z:station.position.z+sleeve.z};
+  return {stage:'approach',level,target,pickup:{x:station.position.x+2.3,z:station.position.z+2},
+    position:{x:target.x+.55,z:target.z+.55},rack:{x:station.position.x+2.3,y:.72,z:station.position.z+2.35}};
+}
+
 export function hash(value) {
   let result = 2166136261;
   for (const ch of value) result = Math.imul(result ^ ch.charCodeAt(0), 16777619);
@@ -133,7 +146,7 @@ export function stationRoute(layout, start, station) {
 export function trainingRotations(workers, equipment, time, occupants = workers, {starting = new Set(), paused = false} = {}) {
   const occupied = new Set(workers.map(worker => worker.station.id));
   const changes = [];
-  const due = workers.filter(worker => !worker.event && !worker.partnerMoment && (!worker.path.length || starting.has(worker.data.id)) && time >= worker.rotationAt && (!paused || starting.has(worker.data.id)))
+  const due = workers.filter(worker => !worker.event && !worker.partnerMoment && !worker.loading && (!worker.path.length || starting.has(worker.data.id)) && time >= worker.rotationAt && (!paused || starting.has(worker.data.id)))
     .sort((a,b) => a.rotationAt - b.rotationAt || a.data.id.localeCompare(b.data.id));
   for (const worker of due) {
     if (isEquipment(worker.station)) {

@@ -13,7 +13,7 @@ const routines = {
   unknown: ['look-around', 'rest'],
 };
 
-export function gymPose(state, identity, time, {seated = false, desk = false, equipment, equipmentTime = 0, walking = false, still = false, eventAge = Infinity, floorExercise, spotting, reaction, partnerMoment, company, carryingPlate = null, setup} = {}) {
+export function gymPose(state, identity, time, {seated = false, desk = false, equipment, equipmentTime = 0, walking = false, still = false, eventAge = Infinity, floorExercise, spotting, reaction, partnerMoment, company, loading, setup} = {}) {
   const clock = time * (.85 + identity % 11 * .03) + identity % 97 * .19;
   const duration = 14 + (identity >>> 4) % 5;
   const choices = seated ? ['drink', 'seated-stretch', 'rest'] : routines[state] || routines.unknown;
@@ -30,13 +30,13 @@ export function gymPose(state, identity, time, {seated = false, desk = false, eq
     leftKnee: seated ? Math.PI / 2 : 0, rightKnee: seated ? Math.PI / 2 : 0,
     offsetX: 0, facing: 0, stride: 0, weights: false, bottle: false, towel: false,
     clipboard: false, pageTurn: 0, machineLift: 0, handTargets: null, barHeld: false, released: false,
-    plateHand: null, chalk: 0,
+    chalk: 0,
   };
   if(reaction){if(exercises[reaction.exercise].equipment)equipment=reaction.exercise;else floorExercise=reaction.exercise;}
   function finish(){
-    if(carryingPlate!==null&&!reaction&&!partnerMoment&&setup===undefined){
-      pose.weights=false;pose.plateHand=carryingPlate;
-      const side=carryingPlate===0?'left':'right';pose[side+'ShoulderX']=-.45;pose[side+'Elbow']=-1.3;
+    if(loading?.stage==='carry'&&!reaction){
+      pose.routine='carry-plate';pose.weights=false;pose.lean=.1;pose.headYaw=0;
+      pose.handTargets=[[-.12,.48,.5],[.12,.48,.5]];
     }
     if(reaction){
       const phase=Math.max(0,Math.min(1,(time-reaction.startedAt)/reaction.duration));
@@ -47,7 +47,7 @@ export function gymPose(state, identity, time, {seated = false, desk = false, eq
   }
   function blend(name, value) { pose[name] = lerp(pose[name], value, amount); }
   function walk(stride, running = false) {
-    const step = clock * (running ? 10 : 6);
+    const step = clock * (running ? 10 : loading?.stage==='carry'?4:6);
     pose.stride = stride;
     pose.bodyY = Math.abs(Math.sin(step)) * (running ? .09 : .025) * stride;
     pose.leftHip = Math.sin(step) * (running ? .85 : .45) * stride;
@@ -60,7 +60,7 @@ export function gymPose(state, identity, time, {seated = false, desk = false, eq
   }
   if (walking) {
     const running = state === 'question';
-    pose.routine = running ? 'run' : 'walk'; pose.lean = running ? .2 : .04; walk(1,running);
+    pose.routine = running ? 'run' : 'walk'; pose.lean = running ? .2 : .04; walk(loading?.stage==='carry'?.65:1,running);
     if (state === 'question' && eventAge < 3) { pose.rightShoulderZ = -2.7; pose.rightElbow = -.4; }
     return finish();
   }
@@ -70,14 +70,23 @@ export function gymPose(state, identity, time, {seated = false, desk = false, eq
     pose.routine=partnerMoment.type;pose.headYaw=hand===0?-.5:.5;pose.lean=.04;
     pose.handTargets=[null,null];
     pose.handTargets[hand]=[lerp(hand===0?-.43:.43,partnerMoment.target[0],reach),lerp(-.05,partnerMoment.target[1],reach),lerp(.08,partnerMoment.target[2],reach)];
-    if(partnerMoment.type==='plate-handoff'&&(partnerMoment.giver?phase<.5:phase>=.5))pose.plateHand=hand;
+    if(partnerMoment.worldTarget){pose.handWorldTargets=[null,null];pose.handWorldTargets[hand]=partnerMoment.worldTarget;pose.handReach=reach;pose.facing=partnerMoment.facing;pose.headYaw=0;}
+    return finish();
+  }
+  if(loading&&!reaction){
+    pose.routine=loading.stage==='insert'?'load-plates':loading.stage==='pickup'?'pick-up-plate':'wait-for-plate';
+    pose.released=true;pose.headYaw=0;pose.headPitch=.15;
+    const target=['insert','pickup'].includes(loading.stage)?loading.plate:null;
+    if(target){
+      const crouch=Math.max(0,1.2-target.y)*smooth((loading.progress??.3)/.18);
+      pose.bodyY=-crouch*.55;pose.leftHip=pose.rightHip=-crouch*.65;pose.leftKnee=pose.rightKnee=crouch*1.1;pose.lean=.12+crouch*.2;
+      if(loading.stage!=='insert'||loading.progress<.86)pose.handWorldTargets=[{x:target.x,y:target.y+.2,z:target.z-.16},{x:target.x,y:target.y+.2,z:target.z+.16}];
+    }
     return finish();
   }
   if(setup!==undefined&&!reaction){
-    const hand=carryingPlate??1,side=hand===0?'left':'right';
-    pose.routine=setup<.6?'load-plates':'chalk-hands';pose.released=true;pose.headYaw=hand===0?-.5:.5;
-    if(setup<.6){pose.plateHand=hand;pose[side+'ShoulderZ']=(hand===0?1:-1)*.9;pose[side+'Elbow']=-.7;}
-    else{pose.leftShoulderX=pose.rightShoulderX=-.7;pose.leftShoulderZ=.55;pose.rightShoulderZ=-.55;pose.leftElbow=pose.rightElbow=-1.3;pose.chalk=(setup-.6)/.4;}
+    pose.routine='chalk-hands';pose.released=true;
+    pose.leftShoulderX=pose.rightShoulderX=-.7;pose.leftShoulderZ=.55;pose.rightShoulderZ=-.55;pose.leftElbow=pose.rightElbow=-1.3;pose.chalk=setup;
     return finish();
   }
   if(company&&!reaction){
@@ -94,7 +103,8 @@ export function gymPose(state, identity, time, {seated = false, desk = false, eq
     return finish();
   }
   if(spotting){
-    pose.routine='spotting';pose.facing=spotting.facing;
+    pose.routine=spotting.waiting?'watch-loading':'spotting';pose.facing=spotting.facing;
+    if(spotting.waiting){pose.headYaw=0;return finish();}
     pose.leftShoulderX=pose.rightShoulderX=-.8;pose.leftElbow=pose.rightElbow=-1.1;
     pose.lean=spotting.helping ? .28 : .1;pose.headYaw=0;
     if(spotting.helping){pose.leftShoulderX=pose.rightShoulderX=-1.3;pose.sway=Math.sin(clock*8)*.035;}
@@ -208,13 +218,17 @@ export function applyGymPose(model, pose, amount = 1) {
   rotate(model.body, pose.bodyPitch, 0, pose.sway + pose.bodyRoll);
   rotate(model.torso, pose.lean);
   rotate(model.head, pose.headPitch, pose.headYaw);
+  model.root.updateMatrixWorld(true);
   [model.leftArm,model.rightArm].forEach((arm,index)=>{
-    const hand=pose.handTargets?.[index],side=index===0?'left':'right';
+    const world=pose.handWorldTargets?.[index];
+    const hand=world?model.torso.worldToLocal(model.torso.position.clone().set(world.x,world.y,world.z)).toArray():pose.handTargets?.[index],side=index===0?'left':'right';
+    if(world&&pose.handReach!==undefined){const rest=[index===0?-.43:.43,-.05,.08];hand.forEach((value,i)=>hand[i]=lerp(rest[i],value,pose.handReach));}
     if(hand){
       const upper=.49,lower=.41;
       const down = arm.shoulder.position.clone().set(0,-1,0);
       const target = down.clone().fromArray(hand).sub(arm.shoulder.position);
-      const distance = target.length(), direction = target.clone().normalize();
+      const distance = Math.max(Math.abs(upper-lower)+.001,Math.min(upper+lower-.001,target.length())), direction = target.clone().normalize();
+      target.copy(direction).multiplyScalar(distance);
       const reach = (upper ** 2 - lower ** 2 + distance ** 2) / (2 * distance);
       const pole = down.clone().set(0,-1,-.35);
       pole.addScaledVector(direction,-pole.dot(direction)).normalize();
@@ -233,7 +247,6 @@ export function applyGymPose(model, pose, amount = 1) {
   rotate(model.leftLeg.knee, pose.leftKnee);
   rotate(model.rightLeg.knee, pose.rightKnee);
   model.weights.forEach(weight => { weight.visible = pose.weights; });
-  model.plates.forEach((plate,index)=>plate.visible=pose.plateHand===index);
   model.chalk.visible=pose.chalk>0&&pose.chalk<1;
   model.chalk.children.forEach((particle,index)=>{
     particle.position.set(Math.sin(index*2.4)*pose.chalk*.35,pose.chalk*(.3+index*.05),Math.cos(index*2.4)*pose.chalk*.2);

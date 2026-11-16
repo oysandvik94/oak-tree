@@ -16,6 +16,7 @@ const assert = require('node:assert/strict');
   const make=(id,status,sessionState=status)=>({id,sessionId:id.split(':')[0],project:'sample-project',name:id.split(':')[0],branch:'feature/gym',role:id.split(':')[1]||'architect',status,sessionState,activity:'Integrate the live gym',activitySource:'task',updatedAt:now,notes:[],questions:[],canReply:true,latestAnswer:'The latest answer is ready.',todo:todo(1),pr:{found:true,number:42,state:'OPEN',checks_state:'success',review_decision:'APPROVED',url:'https://github.com/example/example/pull/42',refreshed_at:now}});
   let agents=[make('Atlas:architect','working'),make('Atlas:junior','ready','working'),make('Cedar:architect','question'),make('Fern:architect','ready'),make('Moss:architect','working','review'),make('Sage:architect','ready','blocked'),make('Pine:architect','working'),make('Willow:architect','unknown','working')];
   agents[0].group=agents[6].group={id:'group-one',name:'Actual fixture group'};
+  agents[0].branch='feature/a-long-branch-name-that-must-remain-readable-without-truncation-on-hover';
   agents[2].questions=[{id:'fixture-question',title:'Choose a direction',source:'tool',questions:[{id:'choice',prompt:'Which direction?',type:'single',options:[{value:'yes',label:'Continue'}]}]}];
   let history=[], offline=false;
   async function fixtures(page) {
@@ -64,10 +65,19 @@ const assert = require('node:assert/strict');
     agents[0].todo=todo(1);
     assert.equal(initialMotion.positions['Moss:architect'].station,'desk');
     assert.equal(await page.locator('.agent-row').count(),8);
-    assert.equal(await page.locator('.gym-agent-label:visible').count(),8,'onscreen labels must not depend on focus');
+    await page.locator('#office').click({position:{x:12,y:12}});
+    await page.waitForFunction(()=>[...document.querySelectorAll('.gym-agent-label')].every(node=>node.dataset.expanded==='false'));
+    assert.equal(await page.locator('.gym-agent-label:visible').count(),8,'onscreen badges must not depend on focus');
+    assert.equal(await page.locator('.label-details:visible').count(),0,'unfocused agents should not show names');
+    assert.equal(await page.locator('.gym-agent-label .overlay-stem').count(),0,'badges should not have leader lines');
     for(const label of await page.locator('.gym-agent-label:visible').all()){
-      const box=await label.boundingBox();assert.ok(box.height<=24&&box.width<=144,'nameplate is not compact');
+      const box=await label.boundingBox();assert.ok(box.height<=24&&box.width<=32,'idle badge is not compact');
     }
+    const atlasLabel=page.locator('.gym-agent-label[data-overlay-agent="Atlas:architect"]');
+    await atlasLabel.focus();
+    await page.waitForFunction(()=>document.querySelector('.gym-agent-label[data-overlay-agent="Atlas:architect"]').dataset.expanded==='true');
+    assert.equal(await atlasLabel.locator('.label-details').isVisible(),true,'keyboard focus should reveal identity');
+    await page.locator('#office').focus();
     assert.equal(await page.locator('.topbar,.scene-toolbar,.gym-options,#room-navigation,.scene-footer').count(),0);
     const stageBounds=await page.locator('#stage').boundingBox();
     assert.equal(stageBounds.y,0);assert.equal(stageBounds.height,1050);
@@ -76,10 +86,38 @@ const assert = require('node:assert/strict');
     const atlas = (await page.evaluate(()=>window.oakGym.getInfo())).positions['Atlas:architect'].screen;
     const canvasBounds=await page.locator('#office').boundingBox();
     await page.mouse.move(canvasBounds.x+atlas.x,canvasBounds.y+atlas.y);
-    await page.waitForFunction(()=>document.querySelector('.gym-agent-label[data-overlay-agent="Atlas:architect"]:not([hidden])'));
-    assert.equal(await page.locator('.gym-agent-label:visible').count(),8,'hover must not hide other nameplates');
+    await page.waitForFunction(()=>document.querySelector('.gym-agent-label[data-overlay-agent="Atlas:architect"]').dataset.expanded==='true');
+    assert.equal(await page.locator('.gym-agent-label:visible').count(),8,'hover must not hide other badges');
+    assert.equal(await atlasLabel.locator('.label-branch').textContent(),agents[0].branch);
+    assert.ok(await atlasLabel.locator('.label-branch').evaluate(node=>node.scrollWidth<=node.clientWidth),'hover branch is clipped');
+    await page.screenshot({path:process.env.OAK_GYM_HOVER_SCREENSHOT || '/tmp/oak-gym-hover.png'});
+    await page.mouse.move(canvasBounds.x+12,canvasBounds.y+12);
+    await page.waitForFunction(()=>document.querySelectorAll('.label-details').length>0&&[...document.querySelectorAll('.gym-agent-label')].every(node=>node.dataset.expanded==='false'));
+    for(const label of await page.locator('.gym-agent-label:visible').all()){
+      for(const edge of ['center','bottom']){
+        await page.mouse.move(canvasBounds.x+12,canvasBounds.y+12);
+        await page.waitForFunction(()=>[...document.querySelectorAll('.gym-agent-label')].every(node=>node.dataset.expanded==='false'));
+        const before=await label.boundingBox();
+        await page.mouse.move(before.x+before.width/2,before.y+(edge==='bottom'?before.height-2:before.height/2));
+        const hoverStates=await label.evaluate(async label=>{
+          const states=[];
+          for(let frame=0;frame<16;frame++){await new Promise(requestAnimationFrame);states.push(label.dataset.expanded);}
+          return [...new Set(states)];
+        });
+        assert.deepEqual(hoverStates,['true'],`${await label.getAttribute('data-overlay-agent')} ${edge} hover flashes`);
+        assert.deepEqual(await label.boundingBox(),before,'showing names moved the hover target');
+        const details=await label.locator('.label-details').boundingBox();
+        assert.ok(details.x>=canvasBounds.x&&details.y>=canvasBounds.y&&details.x+details.width<=canvasBounds.x+canvasBounds.width&&details.y+details.height<=canvasBounds.y+canvasBounds.height,'hover details escaped the scene');
+        assert.equal(await label.getAttribute('title'),null,'a native tooltip duplicates the name popup');
+      }
+    }
+    console.log('Stationary center and edge hovers remain stable for all badges.');
+    await page.mouse.move(canvasBounds.x+12,canvasBounds.y+12);
     await page.locator('#office').click({position:{x:atlas.x,y:atlas.y}});
     assert.equal(await page.locator('[data-agent-id="Atlas:architect"]').getAttribute('aria-pressed'),'true','3D raycast selected the wrong agent');
+    await page.waitForFunction(()=>document.querySelector('.gym-agent-label[data-overlay-agent="Atlas:architect"]').dataset.expanded==='true');
+    assert.equal(await page.locator('.gym-agent-label[data-overlay-agent="Atlas:junior"]').getAttribute('data-paired'),'true','selected partner should be highlighted');
+    assert.equal(await page.locator('.label-details:visible').count(),1,'selection should reveal only its own name');
     await page.click('[data-agent-id="Atlas:architect"]');
     assert.equal(await page.locator('#inspector').isVisible(),true,'clicking the selected agent should keep it selected');
     await page.mouse.move(canvasBounds.x+12,canvasBounds.y+12);await page.mouse.down();
@@ -91,7 +129,9 @@ const assert = require('node:assert/strict');
     const originalName=agents[0].name;agents[0].name='Atlas refreshed';
     await page.waitForFunction(()=>document.querySelector('[data-agent-id="Atlas:architect"] .agent-name')?.textContent==='Atlas refreshed');
     assert.equal(await page.locator('#inspector').isVisible(),false,'polling should preserve deselection');
-    assert.ok(await page.locator('.gym-agent-label:visible').count()>0,'deselection hid permanent nameplates');
+    assert.ok(await page.locator('.gym-agent-label:visible').count()>0,'deselection hid permanent badges');
+    assert.equal(await page.locator('.label-details:visible').count(),0,'refresh restored names after deselection');
+    assert.equal(await page.locator('.gym-agent-label[data-paired="true"]').count(),0,'deselection retained partner highlight');
     assert.equal(await page.locator('.gym-agent-label[data-overlay-agent="Atlas:architect"] .label-name').textContent(),'Atlas refreshed');
     agents[0].name=originalName;
     await page.click('[data-agent-id="Atlas:architect"]');
@@ -146,6 +186,7 @@ const assert = require('node:assert/strict');
     assert.equal(await page.locator('#session-open').isDisabled(),false);
     agents=[];await page.waitForFunction(()=>window.oakGym.getInfo().agents===0);assert.equal(await page.locator('#inspector').isVisible(),false);
     assert.equal(await page.locator('#stage-message').isVisible(),true);
+    assert.deepEqual(await page.evaluate(()=>window.oakGym.getInfo().departures),[],'reduced motion animated a departure');
     agents=[make('Mobile:architect','working')];
     await page.setViewportSize({width:700,height:900});await page.waitForFunction(()=>window.oakGym.getInfo().agents===1);
     assert.equal(await page.locator('#agent-list').isVisible(),true);
@@ -164,6 +205,19 @@ const assert = require('node:assert/strict');
     console.log('Offline, empty and mobile states checked; checking normal-motion travel.');
     const animated=await browser.newPage({viewport:{width:1200,height:900},reducedMotion:'no-preference',timezoneId:'Europe/Oslo'});
     animated.setDefaultTimeout(15000);await fixtures(animated);await animated.goto(url);await animated.waitForFunction(()=>window.oakGym?.getInfo().agents===1);
+    await animated.locator('#office').click({position:{x:12,y:12}});
+    const movingLabel=animated.locator('.gym-agent-label[data-overlay-agent="Mobile:architect"]');
+    const movingBox=await movingLabel.boundingBox();
+    await animated.mouse.move(movingBox.x+movingBox.width/2,movingBox.y+movingBox.height/2);
+    const animatedHover=await movingLabel.evaluate(async label=>{
+      const states=[];
+      for(let frame=0;frame<24;frame++){await new Promise(requestAnimationFrame);states.push(label.dataset.expanded);}
+      return {first:states[0],transitions:states.filter((state,index)=>index&&state!==states[index-1]).length};
+    });
+    assert.equal(animatedHover.first,'true','moving character badge did not reveal its name');
+    assert.ok(animatedHover.transitions<=1,'moving badge repeatedly flashes instead of leaving hover once');
+    await animated.mouse.move(240,12);
+    await animated.waitForFunction(()=>document.querySelector('.gym-agent-label').dataset.expanded==='false');
     const before=(await animated.evaluate(()=>window.oakGym.getInfo())).positions['Mobile:architect'];
     agents[0].status='question';
     await animated.waitForFunction(()=>window.oakGym.getInfo().positions['Mobile:architect'].state==='question');
@@ -188,6 +242,30 @@ const assert = require('node:assert/strict');
     // Software WebGL advances the capped animation clock much slower than wall time.
     await animated.waitForFunction(()=>{const p=window.oakGym.getInfo().positions['Mobile:architect'];return !p.event&&p.routine!=='run';},null,{timeout:45000});
     assert.equal((await animated.evaluate(()=>window.oakGym.getInfo())).positions['Mobile:architect'].state,'question','running changed the real question state');
+    assert.deepEqual(await animated.evaluate(()=>window.oakGym.getInfo().departures),[],'initial load created a departure');
+    offline=true;await animated.waitForFunction(()=>document.querySelector('#connection').textContent==='Disconnected');
+    assert.deepEqual(await animated.evaluate(()=>window.oakGym.getInfo().departures),[],'disconnect created a departure');
+    offline=false;await animated.waitForFunction(()=>document.querySelector('#connection').textContent==='Live');
+    agents.push(make('Mobile:junior','ready'));
+    await animated.waitForFunction(()=>window.oakGym.getInfo().agents===2);
+    agents=agents.slice(0,1);
+    await animated.waitForFunction(()=>window.oakGym.getInfo().agents===1);
+    assert.deepEqual(await animated.evaluate(()=>window.oakGym.getInfo().departures),[],'a role change animated the whole session');
+    agents.push(make('Mobile:junior','ready'));
+    await animated.waitForFunction(()=>window.oakGym.getInfo().agents===2);
+    agents=[];
+    await animated.waitForFunction(()=>window.oakGym.getInfo().departures.length===1);
+    const departure=await animated.evaluate(()=>window.oakGym.getInfo());
+    assert.equal(departure.agents,0,'departing actors retained live reservations');
+    assert.equal(departure.departures[0].sessionId,'Mobile');
+    assert.deepEqual(departure.departures[0].agents.sort(),['Mobile:architect','Mobile:junior']);
+    assert.equal(await animated.locator('.gym-agent-label').count(),0,'departing actors stayed interactive');
+    assert.equal(await animated.locator('#stage-message').isVisible(),false,'empty state covered the final departure');
+    await animated.waitForFunction(()=>window.oakGym.getInfo().departures.length===0,null,{timeout:30000});
+    assert.equal(await animated.locator('#stage-message').isVisible(),true);
+    await animated.waitForResponse('**/api/state');
+    assert.deepEqual(await animated.evaluate(()=>window.oakGym.getInfo().departures),[],'repeated empty polling replayed the exit');
+    agents=[make('Mobile:architect','working')];
     await animated.close();
     // A failed WebGL initialization must not take the functional DOM UI down with it.
     console.log('Normal-motion travel checked; checking WebGL fallback.');
@@ -201,7 +279,7 @@ const assert = require('node:assert/strict');
     console.log('PASS: five zones, equipment reservations, role states, inspector, focus, notes, replies, questions, activity, growth/removal, lighting, offline/recovery, empty/mobile and WebGL fallback. All mutations intercepted.');
   } catch (error) {
     console.error('Browser check failed before teardown:',error.message);
-    for(const page of browser.pages())console.error('Movement diagnostic:',await page.evaluate(()=>({clock:window.oakGym?.getInfo().animationTime,positions:window.oakGym?.getInfo().positions,connection:document.getElementById('connection')?.textContent})).catch(()=>null));
+    for(const page of browser.contexts().flatMap(context=>context.pages()))console.error('Movement diagnostic:',await page.evaluate(()=>({clock:window.oakGym?.getInfo().animationTime,positions:window.oakGym?.getInfo().positions,connection:document.getElementById('connection')?.textContent})).catch(()=>null));
     throw error;
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

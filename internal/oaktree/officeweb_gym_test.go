@@ -12,7 +12,7 @@ import (
 
 func TestOfficeGymAssets(t *testing.T) {
 	handler := officeHandler(NewStore(t.TempDir()), 4321, "token", nil)
-	for _, path := range []string{"/assets/gym/view.js", "/assets/gym/art.js", "/assets/gym/state.js", "/assets/gym/motion.js", "/assets/gym/equipment.js", "/assets/gym/exercises.js", "/assets/gym/events.js", "/assets/gym/partners.js", "/assets/gym/overlays.js", "/assets/gym/font.js", "/assets/gym/lighting.js", "/assets/gym/vendor/three.module.js", "/assets/gym/vendor/OrbitControls.js", "/assets/gym/vendor/RoomEnvironment.js"} {
+	for _, path := range []string{"/assets/gym/view.js", "/assets/gym/art.js", "/assets/gym/characters.js", "/assets/gym/character-catalog.js", "/assets/gym/state.js", "/assets/gym/motion.js", "/assets/gym/equipment.js", "/assets/gym/exercises.js", "/assets/gym/events.js", "/assets/gym/partners.js", "/assets/gym/overlays.js", "/assets/gym/departures.js", "/assets/gym/font.js", "/assets/gym/lighting.js", "/assets/gym/vendor/three.module.js", "/assets/gym/vendor/OrbitControls.js", "/assets/gym/vendor/RoomEnvironment.js"} {
 		t.Run(path, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4321"+path, nil)
 			w := httptest.NewRecorder()
@@ -267,9 +267,28 @@ const data=gymAgents([
 assert(todoLoad(data[0].todo).level===3&&todoLoad(data[1].todo).level===1,'partner loads were aggregated');
 const actors=new Map(data.map((data,index)=>[data.id,{data,identity:index,state:agentState(data),position:{x:index?-1.15:0,z:index?.25:0},station:{kind:index?'spotter':'floor'},path:[],arrivedAt:0,rotationAt:10}]));
 const a=actors.get('pair:architect'),b=actors.get('pair:junior');
+updatePartners(actors,.4);
+assert(!a.partnerMoment&&!b.partnerMoment,'floor rest invents an aimless plate carry');
+const layout=layoutFor({working:6,question:6,ready:6,review:6,blocked:6});
+for(const station of layout.equipment)for(const level of [0,4]){
+ const load=plateLoadingFor(station,level);
+ if(['squat-rack','deadlift-platform','bench-press','leg-press'].includes(station.kind)){
+  assert(load&&load.target.x>station.position.x&&Math.abs(load.position.x-load.target.x-.55)<1e-8,'loading misses the sleeve');
+  const path=stationRoute(layout,{x:-22,z:9.3},{kind:'spotter',equipmentId:station.id,position:load.pickup});
+  assert(Math.hypot(path.at(-1).x-load.pickup.x,path.at(-1).z-load.pickup.z)<.01,'loading route misses the plate stand');
+ }else assert(!load,'stack machine asks for a weight plate');
+}
+a.loading=plateLoadingFor(layout.equipment[0],3);a.loading.stage='waiting';
 updatePartners(actors,.5);
-assert(a.partnerMoment?.type==='plate-handoff'&&b.partnerMoment?.giver,'idle partner does not pass a plate');
+assert(a.partnerMoment?.type==='plate-handoff'&&b.partnerMoment?.giver,'nearby partner does not supply the reserved machine');
 const moment=a.partnerMoment;
+const load=a.loading;
+const carry=gymPose('working',0,2,{walking:true,loading:{...load,stage:'carry'}});
+assert(carry.routine==='carry-plate'&&carry.stride<1&&carry.handTargets.length===2&&!carry.weights,'carry is a generic walk with a prop');
+const insert=gymPose('working',0,2,{loading:{...load,stage:'insert',progress:.5,plate:load.target}});
+assert(insert.routine==='load-plates'&&insert.handWorldTargets.length===2&&insert.released,'loading does not reach the actual sleeve');
+const released=gymPose('working',0,3,{loading:{...load,stage:'insert',progress:.9,plate:load.target}});
+assert(!released.handWorldTargets,'hands do not release the inserted plate');
 updatePartners(actors,1);
 assert(a.partnerMoment===moment,'polling restarts the handoff');
 for(let time=.5;time<3.3;time+=.05){
@@ -277,10 +296,10 @@ for(let time=.5;time<3.3;time+=.05){
  for(const target of pose.handTargets.filter(Boolean))assert(target.every(Number.isFinite),'non-finite handoff target');
 }
 updatePartners(actors,3.4);
-assert(a.carryingPlate&&!b.carryingPlate&&!a.partnerMoment,'plate does not transfer to the lifter');
+assert(a.loading.received&&!a.partnerMoment,'plate does not transfer to the lifter');
 updatePartners(actors,4);
 assert(!a.partnerMoment,'handoff repeats during the same rest');
-a.arrivedAt=4;a.carryingPlate=false;updatePartners(actors,4.5);
+a.loading.stage='waiting';a.loading.received=false;updatePartners(actors,4.5);
 assert(a.partnerMoment,'role-swap fixture has no active handoff');
 a.data.spotting=b.data.id;b.data.spotting=null;updatePartners(actors,4.6);
 assert(!a.partnerMoment&&!b.partnerMoment,'role swap leaves a stale handoff');
@@ -289,7 +308,7 @@ for(const actor of actors.values()){actor.state='ready';actor.data={...actor.dat
 a.pendingBump=true;
 updatePartners(actors,5);
 assert(a.partnerMoment?.type==='fist-bump'&&b.partnerMoment?.type==='fist-bump','completion does not pair the celebration');
-assert(!a.pendingBump&&!a.carryingPlate,'completed work retains a plate or repeated celebration');
+assert(!a.pendingBump,'completed work retains a repeated celebration');
 const bump=gymPose('ready',0,6,{seated:true,partnerMoment:a.partnerMoment});
 assert(bump.leftHip===-Math.PI/2&&bump.routine==='fist-bump','seated fist bump leaves the bench');
 updatePartners(actors,8);

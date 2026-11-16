@@ -314,7 +314,7 @@ function applyState(payload) {
     if (actor && (entry.source === 'CAMPFIRE UPDATE' || entry.questionId)) actor.bubbleQueue.push(entry);
   }
   renderChatLog();
-  $('stage-message').hidden = actors.size > 0;
+  if (!view) $('stage-message').hidden = actors.size > 0;
   $('stage-message').textContent = 'The gym is quiet. Start an oak-tree session to welcome an agent.';
 }
 
@@ -347,8 +347,9 @@ async function openSession(id=selectedID) {
   } catch {$('interaction-status').textContent='Could not confirm the session opened. Check the terminal before retrying.';}
   finally {focusPending=false;$('session-open').disabled=!connected;}
 }
-function updateBubbles(now) {
+function updateBubbles(now, departureCount) {
   if(!view)return;
+  $('stage-message').hidden = actors.size > 0 || departureCount > 0;
   const visible=new Set(),items=[];
   for(const actor of orderedAgents.filter(actor=>advanceBubble(actor,now))) {
     const anchor=view.project(actor.data.id,2.45);

@@ -1,16 +1,17 @@
 import * as T from './vendor/three.module.js';
 import {drawPixelLine} from './font.js';
+import {createGymCharacter} from './characters.js';
 
 export function createGymArt() {
 let seed=832;const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};const unit=new T.BoxGeometry(1,1,1),materials=new Map();
 function mat(color,roughness=.83,metalness=0,emissive=0){const key=[color,roughness,metalness,emissive].join();if(!materials.has(key))materials.set(key,new T.MeshStandardMaterial({color,roughness,metalness,emissive:color,emissiveIntensity:emissive}));return materials.get(key)}
-const iron=mat('#334b49',.5,.65),edge=mat('#72847b',.45,.7),dark=mat('#17292c',.8,.3),gold=mat('#bca06b',.48,.5),ivory=mat('#dfd5b1'),skin=mat('#c5966c'),skinLight=mat('#ddb282'),hair=mat('#292b2d'),warm=mat('#ffcd7f',.5,0,2.5),cool=mat('#85a8bf',.6,0,.25);
-const staticRoot=new T.Group(),wallRoot=new T.Group(),dynamic=new T.Group();
+const iron=mat('#414b4a',.5,.65),edge=mat('#7c8580',.45,.7),dark=mat('#232c2e',.8,.3),gold=mat('#b6a07b',.48,.5),ivory=mat('#dfd5b1'),warm=mat('#ffcd7f',.5,0,2.5),cool=mat('#85a8bf',.6,0,.25);
+const staticRoot=new T.Group(),wallRoot=new T.Group();
 function box(w,h,d,x,y,z,m=iron,parent=staticRoot){const o=new T.Mesh(unit,m);o.scale.set(w,h,d);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
 function group(x=0,y=0,z=0,parent=staticRoot){const g=new T.Group();g.position.set(x,y,z);parent.add(g);return g}
 function texture(palette,size=32,kind='grain'){const c=document.createElement('canvas');c.width=c.height=size;const a=c.getContext('2d');a.fillStyle=palette[0];a.fillRect(0,0,size,size);for(let i=0;i<size*size*(kind==='wood'?.3:kind==='cloth'?.08:.16);i++){a.fillStyle=palette[1+Math.floor(random()*(palette.length-1))];const x=Math.floor(random()*size),y=Math.floor(random()*size);a.fillRect(x,y,kind==='wood'?1+Math.floor(random()*12):1,1);}if(kind==='cloth'){a.fillStyle=palette[1];for(let y=0;y<size;y+=4)for(let x=0;x<size;x+=4)a.fillRect(x,y,1,1)}const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.magFilter=T.NearestFilter;t.minFilter=T.LinearMipmapLinearFilter;return t}
 function textured(palette,kind='grain',roughness=.9){return new T.MeshStandardMaterial({map:texture(palette,kind==='wood'?64:32,kind),roughness})}
-const wood=textured(['#876a4b','#9c8058','#746044','#b49a66'],'wood'),woodLight=textured(['#af8b58','#b99866','#896e47','#c3a772'],'wood'),rubber=textured(['#263537','#2f4040','#4a5550','#1f2e32']),cloth=textured(['#637c66','#758c72','#516959','#8b9977'],'cloth'),brickMats=Array.from({length:6},(_,i)=>textured([['#7c5a43','#957152','#6e5345','#a17d57'][i%4],'#805b46','#a08261','#5f4940']));
+const wood=textured(['#79573e','#976d4c','#634835','#ac835a'],'wood'),woodLight=textured(['#a27951','#b48b5e','#805c3e','#c8a376'],'wood'),rubber=textured(['#2c3132','#333b3b','#3b4442','#272d2f']),cloth=textured(['#46645a','#5d7b6c','#394c44','#6e8b7c'],'cloth'),brickMats=Array.from({length:6},(_,i)=>textured([['#7c5d50','#91715c','#6c5348','#a0836b'][i%4],'#7e5f51','#92715c','#604b41']));
 function decal(text,sub,x,y,z,w,h,opts={}) {
  const c=document.createElement('canvas');c.width=opts.px||512;c.height=Math.round(c.width*h/w);
  const a=c.getContext('2d'),scale=opts.px?1:4;
@@ -31,15 +32,15 @@ function pixelSign(x,y,z,w,h,parent) {
  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.magFilter=T.NearestFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;
  box(w,h,.025,x,y,z,new T.MeshStandardMaterial({map:t,roughness:.9}),parent);
 }
-function plate(x,y,z,r=.42,color='#465e57',parent=staticRoot){const g=group(x,y,z,parent),s=r/4,m=mat(color,.7,.3);for(let iy=-4;iy<4;iy++)for(let iz=-4;iz<4;iz++){const d=Math.hypot(iy+.5,iz+.5);if(d>4.1||d<1.3)continue;const hole=(Math.abs(iy+.5)<1.1&&Math.abs(iz+.5)>2.1&&Math.abs(iz+.5)<3.1);if(!hole)box(.13,s,s,0,(iy+.5)*s,(iz+.5)*s,m,g)}box(.15,.14,.14,0,0,0,edge,g);box(.155,.07,.07,0,0,0,dark,g);box(.135,.05,.14,0,r*.73,0,ivory,g);return g}
-function dumbbell(parent,x=0,y=0,z=0,scale=1){const g=group(x,y,z,parent);g.scale.setScalar(scale);box(.65,.065,.065,0,0,0,edge,g);for(const side of [-1,1]){box(.18,.29,.22,side*.26,0,0,dark,g);box(.18,.22,.29,side*.26,0,0,dark,g);box(.185,.1,.1,side*.26,0,0,gold,g);for(let i=0;i<4;i++)box(.025,.074,.074,-.1+i*.06,0,0,mat('#586a61'),g)}return g}
-function plant(x,z,scale=1,parent=staticRoot){const g=group(x,0,z,parent);g.scale.setScalar(scale);box(.55,.16,.55,0,.1,0,mat('#7e654b'),g);box(.7,.45,.7,0,.38,0,mat('#a88a62'),g);box(.77,.08,.77,0,.64,0,mat('#c0a77a'),g);box(.61,.03,.61,0,.69,0,mat('#343d2b'),g);for(let i=0;i<11;i++){const angle=i*2.4,height=.55+random()*.55;box(.055,height,.055,Math.sin(angle)*.15,.7+height/2,Math.cos(angle)*.15,mat('#506b41'),g);for(let k=0;k<4;k++){const xx=Math.sin(angle)*(.12+k*.09),zz=Math.cos(angle)*(.12+k*.09);box(.2,.1,.23,xx,.9+height-k*.12,zz,mat(['#58764a','#718b54','#415e43'][i%3]),g);box(.12,.07,.12,xx+.035,.97+height-k*.12,zz,mat('#7a9257'),g)}}}
+function plate(x,y,z,r=.42,color='#515d58',parent=staticRoot){const g=group(x,y,z,parent),s=r/4,m=mat(color,.7,.3);for(let iy=-4;iy<4;iy++)for(let iz=-4;iz<4;iz++){const d=Math.hypot(iy+.5,iz+.5);if(d>4.1||d<1.3)continue;const hole=(Math.abs(iy+.5)<1.1&&Math.abs(iz+.5)>2.1&&Math.abs(iz+.5)<3.1);if(!hole)box(.13,s,s,0,(iy+.5)*s,(iz+.5)*s,m,g)}box(.15,.14,.14,0,0,0,edge,g);box(.155,.07,.07,0,0,0,dark,g);box(.135,.05,.14,0,r*.73,0,ivory,g);return g}
+function dumbbell(parent,x=0,y=0,z=0,scale=1){const g=group(x,y,z,parent);g.scale.setScalar(scale);box(.65,.065,.065,0,0,0,edge,g);for(const side of [-1,1]){box(.18,.29,.22,side*.26,0,0,dark,g);box(.18,.22,.29,side*.26,0,0,dark,g);box(.185,.1,.1,side*.26,0,0,gold,g);for(let i=0;i<4;i++)box(.025,.074,.074,-.1+i*.06,0,0,mat('#606b65'),g)}return g}
+function plant(x,z,scale=1,parent=staticRoot){const g=group(x,0,z,parent);g.scale.setScalar(scale);box(.55,.16,.55,0,.1,0,mat('#7e654b'),g);box(.7,.45,.7,0,.38,0,mat('#a88a62'),g);box(.77,.08,.77,0,.64,0,mat('#c0a77a'),g);box(.61,.03,.61,0,.69,0,mat('#343d2b'),g);for(let i=0;i<11;i++){const angle=i*2.4,height=.55+random()*.55;box(.055,height,.055,Math.sin(angle)*.15,.7+height/2,Math.cos(angle)*.15,mat('#506b41'),g);for(let k=0;k<4;k++){const xx=Math.sin(angle)*(.12+k*.09),zz=Math.cos(angle)*(.12+k*.09);box(.2,.1,.23,xx,.9+height-k*.12,zz,mat(['#43834e','#70a345','#2b6844'][i%3]),g);box(.12,.07,.12,xx+.035,.97+height-k*.12,zz,mat('#8ab84e'),g)}}}
 function bottle(x,y,z,parent=staticRoot){box(.14,.28,.14,x,y+.14,z,mat('#9caf99',.35,.25),parent);box(.11,.04,.11,x,y+.3,z,dark,parent);box(.145,.09,.145,x,y+.17,z,ivory,parent);box(.04,.09,.01,x,y+.17,z+.077,mat('#627665'),parent)}
 function towel(x,y,z,w=.65,parent=staticRoot){for(let i=0;i<4;i++)box(w-i*.015,.045,.37,x,y+i*.045,z,mat(i%2?'#d3c6a4':'#e4d8b6'),parent);for(let i=0;i<8;i++)box(.025,.08,.03,x-w/2+.04+i*w/8,y+.1,z+.2,ivory,parent);box(w,.015,.025,x,y+.19,z+.1,mat('#65817b'),parent)}
 function architecture(room){
  const {width,depth,front}=room,left=-width/2,right=width/2;
  box(width+.3,.55,depth+.3,0,-.36,room.z,mat('#263a40'));box(width+.5,.13,depth+.5,0,-.65,room.z,mat('#111e29'));box(width+.35,.07,depth+.35,0,-.1,room.z,mat('#9c8461'));
- for(let ix=0;ix<width;ix++)for(let iz=0;iz<depth;iz++){const x=left+.5+ix,z=-4.5+iz;box(.98,.1,.98,x,-.02,z,ix>width-3?wood:rubber);if(ix<width-3)for(let k=0;k<6;k++)box(.012,.005,.045,x+(random()-.5)*.85,.033,z+(random()-.5)*.85,mat('#6c7567'));}
+ for(let ix=0;ix<width;ix++)for(let iz=0;iz<depth;iz++){const x=left+.5+ix,z=-4.5+iz;box(.98,.1,.98,x,-.02,z,ix>width-3?wood:rubber);if(ix<width-3)for(let k=0;k<3;k++)box(.012,.005,.035,x+(random()-.5)*.85,.033,z+(random()-.5)*.85,mat('#4b534f'));}
  box(width+.1,4.3,.22,0,2.1,-5.05,mat('#463f37'),wallRoot);box(.22,4.3,depth,left-.05,2.1,room.z,mat('#463f37'),wallRoot);
  for(let row=0;row<14;row++){
   for(let col=0;col<Math.ceil(width/.64);col++){const x=left+.3+col*.64+(row%2)*.32;if(x>right-.05)continue;box(.605,.276,.12,x,.15+row*.3,-4.89,brickMats[(col+row*3)%6],wallRoot);}
@@ -62,7 +63,7 @@ function equipment(room){
  // Free weights live against the back wall, clear of equipment approach lanes.
  for(const x of [-1.45,1.45]){box(.1,1.2,.1,x,.65,-4.1,iron);box(.6,.09,.65,x,.1,-4.1,iron);}
  for(const y of [.55,1.1]){box(3.4,.08,.64,0,y,-4.1,iron);box(3.4,.07,.04,0,y+.06,-3.78,edge);for(let i=0;i<5;i++)dumbbell(staticRoot,-1.28+i*.64,y+.21,-4.1,.85+i*.055);}
- for(let i=0;i<3;i++){const x=3.35+i*.74;box(.7,2.25,.65,x,1.16,-4.1,mat(i%2?'#536f67':'#627a6a'));box(.64,2.12,.025,x,1.17,-3.76,mat('#6c8370'));for(let j=0;j<4;j++)box(.35,.025,.02,x,1.93+j*.07,-3.735,dark);box(.07,.23,.035,x+.22,1.12,-3.72,gold);decal('0'+(i+1),'',x,1.65,-3.73,.21,.15,{font:12,px:32,bg:'#c0ab76',fg:'#293f3d',border:'#c0ab76'});box(.73,.08,.7,x,2.32,-4.1,woodLight);}
+ for(let i=0;i<3;i++){const x=3.35+i*.74;box(.7,2.25,.65,x,1.16,-4.1,mat(i%2?'#606e68':'#6c7a70'));box(.64,2.12,.025,x,1.17,-3.76,mat('#78867b'));for(let j=0;j<4;j++)box(.35,.025,.02,x,1.93+j*.07,-3.735,dark);box(.07,.23,.035,x+.22,1.12,-3.72,gold);decal('0'+(i+1),'',x,1.65,-3.73,.21,.15,{font:12,px:32,bg:'#c0ab76',fg:'#293f3d',border:'#c0ab76'});box(.73,.08,.7,x,2.32,-4.1,woodLight);}
  const cx=left+.65;
  box(.5,.08,.5,cx,.08,-.1,iron);box(.07,.8,.07,cx,.5,-.1,iron);box(.55,.08,.55,cx,.94,-.1,edge);box(.43,.035,.43,cx,.99,-.1,ivory);bottle(cx,.99,-.1);
  decal('TODAY','MOVE WITH INTENT',left+.28,2.3,1.7,1.4,1.8,{font:16,small:8,px:128,rotation:[0,Math.PI/2,0],parent:wallRoot});
@@ -91,26 +92,6 @@ function cozyDetails(room){
  const cards=group(left+.31,2.1,1.7,wallRoot);cards.rotation.y=Math.PI/2;
  for(const side of [-1,1]){box(.35,.3,.025,side*.29,0,0,ivory,cards);box(.29,.18,.015,side*.29,.02,.02,mat('#76918b'),cards);box(.19,.07,.02,side*.29,-.035,.03,mat('#64744f'),cards);box(.07,.06,.02,side*.29+.07,.065,.03,mat('#dec592'),cards);box(.035,.035,.03,side*.29,.12,.04,gold,cards);}
 }
-let athlete,body,torso,head,leftArm,rightArm,leftLeg,rightLeg;
-let characterCloth=cloth,characterSkin=skin,characterSkinLight=skinLight,characterHair=hair;
-function makeArm(side,parent){const shoulder=group(side*.43,.73,0,parent);box(.24,.28,.36,0,-.1,0,characterCloth,shoulder);box(.22,.3,.25,0,-.32,.015,characterSkin,shoulder);box(.12,.19,.03,side*.05,-.31,.155,characterSkinLight,shoulder);const elbow=group(0,-.49,0,shoulder);box(.19,.35,.23,0,-.15,.01,characterSkinLight,elbow);box(.2,.075,.24,0,-.31,.01,mat('#ddd2ac'),elbow);box(.21,.12,.24,0,-.41,.025,characterSkin,elbow);const weight=dumbbell(elbow,0,-.41,.09,.9);return {shoulder,elbow,weight}}
-function makeLeg(side,parent){
- const hip=group(side*.21,.92,0,parent);
- box(.33,.37,.38,0,-.13,0,mat('#344c4b'),hip);box(.29,.19,.3,0,-.32,.015,characterSkin,hip);
- const knee=group(0,-.44,0,hip);
- box(.27,.16,.28,0,-.05,.015,characterSkin,knee);box(.22,.27,.25,0,-.21,0,mat('#cfccaf'),knee);box(.23,.045,.26,0,-.13,0,mat('#6c8c76'),knee);box(.29,.14,.45,0,-.39,.085,mat('#b6c1aa'),knee);box(.31,.07,.48,0,-.46,.09,mat('#ddd7bd'),knee);box(.21,.11,.2,0,-.34,.04,mat('#5d8076'),knee);
- for(let i=0;i<3;i++)box(.17,.02,.025,0,-.33,.12+i*.045,ivory,knee);
- return {hip,knee};
-}
-function character(){
- athlete=group(0,0,0,dynamic);body=group(0,0,0,athlete);torso=group(0,.92,0,body);
- box(.73,.6,.4,0,.42,0,characterCloth,torso);box(.65,.23,.37,0,.07,0,characterCloth,torso);box(.73,.05,.41,0,.14,0,mat('#a0ae8c'),torso);for(const x of [-.33,.33])box(.025,.5,.025,x,.42,.215,mat('#9eae8f'),torso);box(.3,.18,.3,0,.8,0,characterSkin,torso);
- head=group(0,.8,0,torso);
- // Face and hair share a neck pivot; the torso and knees articulate independently.
- box(.59,.57,.48,0,.3,0,characterSkinLight,head);box(.49,.1,.44,0,0,0,characterSkin,head);box(.065,.18,.18,-.325,.29,0,characterSkin,head);box(.065,.18,.18,.325,.29,0,characterSkin,head);box(.1,.1,.08,0,.25,.265,characterSkin,head);for(const side of [-1,1]){box(.13,.045,.025,side*.15,.42,.25,characterHair,head);box(.11,.065,.025,side*.15,.345,.25,ivory,head);box(.045,.065,.03,side*.13,.345,.265,characterHair,head);box(.1,.045,.025,side*.2,.17,.25,mat('#bd8766'),head);}box(.18,.025,.025,0,.1,.245,mat('#815c48'),head);box(.66,.16,.55,0,.62,-.025,characterHair,head);box(.57,.09,.47,-.04,.74,-.05,characterHair,head);box(.2,.18,.1,-.23,.53,.23,characterHair,head);box(.1,.35,.42,-.29,.49,-.08,characterHair,head);box(.1,.2,.43,.29,.57,-.08,characterHair,head);for(let i=0;i<8;i++)box(.055,.04,.18,-.25+i*.07,.76+Math.floor(random()*2)*.035,-.08+random()*.08,mat(i%2?'#454039':'#373534'),head);
- const glyph=['011000110','100101001','100101111','100101001','011001001'];glyph.forEach((row,y)=>[...row].forEach((v,x)=>{if(v==='1')box(.038,.038,.016,-.16+x*.04,.58-y*.04,.211,ivory,torso)}));box(.32,.024,.016,0,.31,.211,mat('#bcb48a'),torso);
- leftArm=makeArm(-1,torso);rightArm=makeArm(1,torso);leftLeg=makeLeg(-1,body);rightLeg=makeLeg(1,body);
-}
 // Batch static cubes by material. Thousands of hand-placed details do not need thousands of draw calls.
 function batch(root){root.updateMatrixWorld(true);const buckets=new Map(),inverse=new T.Matrix4().copy(root.matrixWorld).invert();root.traverse(o=>{if(!o.isMesh)return;if(!buckets.has(o.material))buckets.set(o.material,[]);buckets.get(o.material).push(new T.Matrix4().multiplyMatrices(inverse,o.matrixWorld));});root.clear();for(const [material,matrices] of buckets){const inst=new T.InstancedMesh(unit,material,matrices.length);matrices.forEach((m,i)=>inst.setMatrixAt(i,m));inst.castShadow=true;inst.receiveShadow=true;inst.instanceMatrix.needsUpdate=true;root.add(inst);}return [...buckets.values()].reduce((n,v)=>n+v.length,0)}
 
@@ -121,16 +102,10 @@ function batch(root){root.updateMatrixWorld(true);const buckets=new Map(),invers
  }
  function actor(identity) {
   const previousSeed=seed;seed=identity;
-  const colors=['#637c66','#8d7056','#61778c','#87718d','#a07865','#5e8582'];
-  const skins=['#ddb282','#ba8665','#916548','#e4c3a0'];
-  characterCloth=textured([colors[identity%colors.length],colors[identity%colors.length],'#a0a58b'],'cloth');
-  characterSkinLight=mat(skins[(identity>>>5)%skins.length]);
-  characterSkin=characterSkinLight;
-  characterHair=mat(['#292b2d','#6b4d36','#ad956b','#44372f'][(identity>>>9)%4]);
-  character();
-  const root=athlete;dynamic.remove(root);root.position.set(0,0,0);root.rotation.y=0;
+  const model=createGymCharacter({box,group,mat,textured,dumbbell},identity);
+  const {root,leftArm,rightArm}=model;
+  staticRoot.remove(root);
   const weights=[leftArm.weight,rightArm.weight];
-  const plates=[leftArm,rightArm].map(arm=>plate(0,-.41,.025,.32,'#506b59',arm.elbow));
   const drink=group(0,-.41,.09,rightArm.elbow);bottle(0,-.14,0,drink);
   const handTowel=group(0,-.41,.09,leftArm.elbow);towel(0,-.08,0,.45,handTowel);
   const clipboard=group(0,-.41,.18,leftArm.elbow);clipboard.rotation.x=-.6;
@@ -147,7 +122,11 @@ function batch(root){root.updateMatrixWorld(true);const buckets=new Map(),invers
   const chalk=group(0,1.25,.4,root);
   for(let i=0;i<6;i++)box(.045,.045,.045,0,0,0,ivory,chalk);
   seed=previousSeed;
-  return {root,body,torso,head,leftArm,rightArm,leftLeg,rightLeg,weights,plates,chalk,bottle:drink,towel:handTowel,clipboard,page,shirt:characterCloth};
+  function dispose(){
+   root.traverse(part=>{if(part.isInstancedMesh)part.dispose()});
+   model.shirt.map.dispose();model.shirt.dispose();
+  }
+  return {...model,weights,chalk,bottle:drink,towel:handTowel,clipboard,page,dispose};
  }
  return {training,actor,box,group,mat,textured,decal,plant,towel,bottle,plate,dumbbell,batch,wood,woodLight,rubber,cloth,iron,dark,edge,gold,ivory,warm,unit};
 }
