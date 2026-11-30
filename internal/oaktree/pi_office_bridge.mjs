@@ -4,7 +4,7 @@ import path from "node:path";
 import os from "node:os";
 import { randomBytes } from "node:crypto";
 
-function createOfficeQuestionBridge(pi, getIdentity) {
+function createOfficeQuestionBridge(pi, getIdentity, campfireSteering) {
   const flows = new Map();
   const pending = new Map();
   let server;
@@ -65,16 +65,22 @@ function createOfficeQuestionBridge(pi, getIdentity) {
   async function respond(request) {
     const identity = getIdentity();
     if (!identity?.session_id || !identity?.tmux_pane) return { ok: false, error: "unavailable" };
+    const live = { managedSessionId: process.env.OAK_TREE_SESSION_ID || "", role: process.env.OAK_TREE_AGENT_ROLE || "", piSessionId: identity.session_id, paneId: identity.tmux_pane, sessionFile: identity.session_file || "" };
     if (request?.op === "list") {
-      return { ok: true, identity: { managedSessionId: process.env.OAK_TREE_SESSION_ID || "", role: process.env.OAK_TREE_AGENT_ROLE || "", piSessionId: identity.session_id, paneId: identity.tmux_pane, sessionFile: identity.session_file || "" }, toolFailures: generation ? { generation, count: failureCount } : undefined, latestAnswer, flows: [...flows.values()].map(({ flowId, toolCallId, busy, ...view }) => view) };
+      return { ok: true, identity: live, campfireRunId: campfireSteering?.runID(), toolFailures: generation ? { generation, count: failureCount } : undefined, latestAnswer, flows: [...flows.values()].map(({ flowId, toolCallId, busy, ...view }) => view) };
+    }
+    const matches = () => Object.keys(live).every((key) => request.identity?.[key] === live[key]);
+    if (request?.op === "campfire_steer") {
+      if (!server || !live.managedSessionId || !live.sessionFile || !matches()) return { ok: false, error: "closed" };
+      return campfireSteering?.queue(request) ?? { ok: false, error: "closed" };
     }
     if (request?.op === "message") {
-      if (request.identity?.piSessionId !== identity.session_id || request.identity?.paneId !== identity.tmux_pane || request.identity?.sessionFile !== (identity.session_file || "") || request.identity?.managedSessionId !== (process.env.OAK_TREE_SESSION_ID || "") || request.identity?.role !== (process.env.OAK_TREE_AGENT_ROLE || "")) return { ok: false, error: "closed" };
+      if (!matches()) return { ok: false, error: "closed" };
       if (typeof request.text !== "string" || !request.text.trim() || request.text.length > 16000) return { ok: false, error: "invalid" };
       try { pi.sendUserMessage(request.text, { deliverAs: "followUp" }); return { ok: true }; } catch { return { ok: false, error: "unavailable" }; }
     }
     if (request?.op !== "submit" || typeof request.id !== "string" || typeof request.requestId !== "string" || !request.requestId || !request.response || typeof request.response !== "object") return { ok: false, error: "invalid" };
-    if (request.identity?.piSessionId !== identity.session_id || request.identity?.paneId !== identity.tmux_pane || request.identity?.sessionFile !== (identity.session_file || "") || request.identity?.managedSessionId !== (process.env.OAK_TREE_SESSION_ID || "") || request.identity?.role !== (process.env.OAK_TREE_AGENT_ROLE || "")) return { ok: false, error: "closed" };
+    if (!matches()) return { ok: false, error: "closed" };
     const flow = flows.get(request.id);
     if (!flow) return { ok: false, error: "closed" };
     if (flow.busy || pending.has(request.requestId)) return { ok: false, error: "busy" };

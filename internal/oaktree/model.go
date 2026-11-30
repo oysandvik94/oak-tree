@@ -28,6 +28,12 @@ type CampfireMessage struct {
 	SourceSessionID string    `json:"source_session_id,omitempty"`
 	AgentRole       string    `json:"agent_role,omitempty"`
 	Project         string    `json:"project,omitempty"`
+	RunID           string    `json:"run_id,omitempty"`
+}
+
+type campfireTyping struct {
+	ID        string    `json:"id"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 type PairedAgent struct {
@@ -51,34 +57,35 @@ func (s Session) DisplayName() string {
 }
 
 type Session struct {
-	ID                   string                  `json:"id"`
-	Root                 string                  `json:"root"`
-	Workdir              string                  `json:"workdir"`
-	RepoKey              string                  `json:"repo_key"`
-	Branch               string                  `json:"branch,omitempty"`
-	Name                 string                  `json:"name,omitempty"`
-	NameManual           bool                    `json:"name_manual,omitempty"`
-	StickyNotes          map[string][]StickyNote `json:"sticky_notes,omitempty"`
-	OwnedWorktree        bool                    `json:"owned_worktree"`
-	TmuxSessionName      string                  `json:"tmux_session_name"`
-	TmuxSessionID        string                  `json:"tmux_session_id,omitempty"`
-	LeftPaneID           string                  `json:"left_pane_id,omitempty"`
-	RightPaneID          string                  `json:"right_pane_id,omitempty"`
-	Agents               map[string]PairedAgent  `json:"agents,omitempty"`
-	AgentSessionIDs      []string                `json:"agent_session_ids,omitempty"`
-	AgentSessionFile     string                  `json:"agent_session_file,omitempty"`
-	AgentStatus          AgentStatus             `json:"agent_status,omitempty"`
-	AgentStatusUpdatedAt *time.Time              `json:"agent_status_updated_at,omitempty"`
-	Tag                  SessionTag              `json:"tag,omitempty"`
-	TagUpdatedAt         *time.Time              `json:"tag_updated_at,omitempty"`
-	Note                 string                  `json:"note,omitempty"`
-	Campfire             []CampfireMessage       `json:"campfire,omitempty"`
-	GitStatus            *GitStatus              `json:"-"`
-	PR                   *PRInfo                 `json:"pr,omitempty"`
-	CreatedAt            time.Time               `json:"created_at"`
-	UpdatedAt            time.Time               `json:"updated_at"`
-	LastHookAt           *time.Time              `json:"last_hook_at,omitempty"`
-	LastHookCwd          string                  `json:"last_hook_cwd,omitempty"`
+	ID                   string                    `json:"id"`
+	Root                 string                    `json:"root"`
+	Workdir              string                    `json:"workdir"`
+	RepoKey              string                    `json:"repo_key"`
+	Branch               string                    `json:"branch,omitempty"`
+	Name                 string                    `json:"name,omitempty"`
+	NameManual           bool                      `json:"name_manual,omitempty"`
+	StickyNotes          map[string][]StickyNote   `json:"sticky_notes,omitempty"`
+	OwnedWorktree        bool                      `json:"owned_worktree"`
+	TmuxSessionName      string                    `json:"tmux_session_name"`
+	TmuxSessionID        string                    `json:"tmux_session_id,omitempty"`
+	LeftPaneID           string                    `json:"left_pane_id,omitempty"`
+	RightPaneID          string                    `json:"right_pane_id,omitempty"`
+	Agents               map[string]PairedAgent    `json:"agents,omitempty"`
+	AgentSessionIDs      []string                  `json:"agent_session_ids,omitempty"`
+	AgentSessionFile     string                    `json:"agent_session_file,omitempty"`
+	AgentStatus          AgentStatus               `json:"agent_status,omitempty"`
+	AgentStatusUpdatedAt *time.Time                `json:"agent_status_updated_at,omitempty"`
+	Tag                  SessionTag                `json:"tag,omitempty"`
+	TagUpdatedAt         *time.Time                `json:"tag_updated_at,omitempty"`
+	Note                 string                    `json:"note,omitempty"`
+	Campfire             []CampfireMessage         `json:"campfire,omitempty"`
+	CampfireTyping       map[string]campfireTyping `json:"campfire_typing,omitempty"`
+	GitStatus            *GitStatus                `json:"-"`
+	PR                   *PRInfo                   `json:"pr,omitempty"`
+	CreatedAt            time.Time                 `json:"created_at"`
+	UpdatedAt            time.Time                 `json:"updated_at"`
+	LastHookAt           *time.Time                `json:"last_hook_at,omitempty"`
+	LastHookCwd          string                    `json:"last_hook_cwd,omitempty"`
 }
 
 type GitStatus struct {

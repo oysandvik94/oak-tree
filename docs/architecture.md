@@ -59,6 +59,8 @@ The dashboard reads persisted state, refreshes Git and PR metadata through the s
 
 In kanban, a shared visible-session projection controls both rendering and navigation: participants fold under their organizer by default, questions remain selectable shortcuts, and manually testing sessions remain in the testing strip. Counts use the complete session list, not the projection. `g` opens the group dialog or creates a group; `space` toggles participant visibility. The dialog keeps agent state separate from assignment progress. See [Coordination groups](coordination.md) for the contract.
 
+Campfire posts can carry an opaque Pi run ID. The dashboard binds a steer to the post's live bridge identity and run. Pi queues it in memory for that run and projects it as user context after the current tool batch. The acknowledgment confirms queuing, not delivery. Pi stores only a marker in the transcript; the context hook ignores it once the originating run ends. `campfire_read` strips run IDs. Typing signals are short-lived per-agent session metadata, not archive entries.
+
 ### Browser office
 
 `oak-tree office`, or `f` in the dashboard, opens a local browser view. A detached server binds only to `127.0.0.1` on an ephemeral port and survives the dashboard closing. A private `office.json` record stores its port, PID, and random authentication token. Startup uses a bounded file lock and authenticated health check to reuse the server. It shuts down after thirty minutes without authenticated API activity and removes only its own runtime record. Startup diagnostics go to `logs/office.log`.

@@ -14,7 +14,10 @@ import (
 //go:embed pi_office_bridge.mjs
 var piOfficeBridgeSource string
 
-var PiExtensionSource = piOfficeBridgeSource + `
+//go:embed pi_campfire.mjs
+var piCampfireSource string
+
+var PiExtensionSource = piOfficeBridgeSource + "\n" + piCampfireSource + `
 import { truncateHead } from "@earendil-works/pi-coding-agent";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
@@ -49,7 +52,7 @@ export default function (pi) {
       handler: switchAgent,
     });
   }
-  async function hook(event, extra = {}) {
+  async function hook(event, extra = {}, { attempts = 100, timeout = 2000 } = {}) {
     if (!extra.managed || !registered || (!oak && !tmuxPane)) return false;
     const command = process.env.OAK_TREE_HOOK || "oak-tree";
     const args = ["hook", "agent-event", "--event", event];
@@ -57,15 +60,15 @@ export default function (pi) {
     if (role && !extra.agent_role) args.push("--agent-role", role);
     for (const [key, value] of Object.entries(extra)) {
       if (value === undefined || value === null || value === "") continue;
-      if (!["tmux_pane", "cwd", "session_id", "session_file", "activity_kind", "activity_message", "agent_role", "session_name"].includes(key)) continue;
+      if (!["tmux_pane", "cwd", "session_id", "session_file", "activity_kind", "activity_message", "activity_run_id", "activity_typing_id", "agent_role", "session_name"].includes(key)) continue;
       args.push("--" + key.replaceAll("_", "-"), String(value));
     }
-    for (let attempt = 0; attempt < 100; attempt++) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
       try {
-        const result = await pi.exec(command, args, { timeout: 2000 });
+        const result = await pi.exec(command, args, { timeout });
         if (result.code === 0) return true;
       } catch (_) {}
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      if (attempt + 1 < attempts) await new Promise((resolve) => setTimeout(resolve, 50));
     }
     return false;
   }
@@ -77,7 +80,26 @@ export default function (pi) {
     session_file: ctx.sessionManager.getSessionFile(),
   });
   let currentIdentity;
-  const officeQuestionBridge = createOfficeQuestionBridge(pi, () => currentIdentity);
+  const campfireSteering = createCampfireSteering(pi);
+  const officeQuestionBridge = createOfficeQuestionBridge(pi, () => currentIdentity, campfireSteering);
+  const typingOptions = { attempts: 1, timeout: 500 };
+  let campfireTyping;
+  function endCampfireTyping(writing = campfireTyping) {
+    if (!writing) return;
+    if (campfireTyping === writing) campfireTyping = undefined;
+    void writing.report.then(() => hook("campfire_typing_end", writing.who, typingOptions));
+  }
+  pi.on("message_update", (event, ctx) => {
+    if (campfireTyping || !registered || ctx.mode !== "tui") return;
+    const change = event.assistantMessageEvent;
+    if (change?.type !== "toolcall_start" && change?.type !== "toolcall_delta") return;
+    const tool = change.partial?.content?.[change.contentIndex];
+    if (tool?.type !== "toolCall" || tool.name !== "campfire_update") return;
+    const who = { ...identity(ctx), activity_typing_id: campfireRandomBytes(16).toString("hex") };
+    campfireTyping = { who, report: hook("campfire_typing", who, typingOptions) };
+  });
+  pi.on("turn_end", () => { endCampfireTyping(); });
+  pi.on("agent_end", () => { endCampfireTyping(); });
   let officeBridgeWarningShown = false;
   async function start(ctx) {
     if (role && ctx.hasUI) {
@@ -207,6 +229,7 @@ export default function (pi) {
   pi.on("session_shutdown", async (_event, ctx) => {
     namingStopped = true;
     namingController?.abort();
+    endCampfireTyping();
     await officeQuestionBridge.stop();
     piAskFlows.clear();
     piAskIdentity = undefined;
@@ -277,8 +300,18 @@ export default function (pi) {
         message: Type.String({ maxLength: 140 }),
       }),
       async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-        const sent = await hook("campfire", { ...identity(ctx), activity_kind: params.kind, activity_message: params.message });
-        if (!sent) throw new Error("Could not post Campfire update");
+        const writing = campfireTyping;
+        campfireTyping = undefined;
+        await writing?.report;
+        const sent = await hook("campfire", {
+          ...identity(ctx), activity_kind: params.kind, activity_message: params.message,
+          activity_run_id: oak ? campfireSteering.runID(ctx) : undefined,
+          activity_typing_id: writing?.who.activity_typing_id,
+        });
+        if (!sent) {
+          if (writing) endCampfireTyping(writing);
+          throw new Error("Could not post Campfire update");
+        }
         return { content: [{ type: "text", text: "Campfire update posted." }], details: params };
       },
     });

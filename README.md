@@ -193,6 +193,8 @@ Managed Pi sessions can also call `campfire_read` to see the newest 12 archived 
 
 Campfire messages are limited to 140 characters. Oak-tree rejects invalid kinds and terminal control characters, ignores duplicate or overly frequent routine updates, and keeps the latest 200 messages in a global archive. Closing a session does not remove its messages, and the rail wraps each displayed message in full. Legacy per-session messages remain visible alongside the archive until their session closes and archives them.
 
+Press `]` to focus Campfire, `↑`/`↓` to select a post, and `r` to reply. Enter queues your text and the full original post for the posting agent's current run. Queuing does not confirm delivery, and replies never start a new run or appear in the feed. `Esc` goes back. Animated dots show when an agent is writing an update.
+
 ## Git Worktree Status
 
 Session titles show a compact Git state after the branch: `clean`, `changes`, `unpushed ↑`, `changes ↑`, or `git?`. The dashboard refreshes this with `git status --branch --porcelain=v1 --untracked-files=all` on load, on manual refresh, and on a slower background timer.

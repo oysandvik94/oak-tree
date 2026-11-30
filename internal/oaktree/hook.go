@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -14,19 +15,24 @@ import (
 const (
 	maxCampfireMessages = 200
 	campfireMinInterval = 45 * time.Second
+	campfireTypingTTL   = 15 * time.Second
 )
 
+var campfireTypingIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
 type AgentEvent struct {
-	OakSessionID    string `json:"oak_session_id"`
-	AgentRole       string `json:"agent_role,omitempty"`
-	TmuxPaneID      string `json:"tmux_pane_id,omitempty"`
-	Event           string `json:"event"`
-	Cwd             string `json:"cwd,omitempty"`
-	SessionID       string `json:"session_id,omitempty"`
-	SessionFile     string `json:"session_file,omitempty"`
-	SessionName     string `json:"session_name,omitempty"`
-	ActivityKind    string `json:"activity_kind,omitempty"`
-	ActivityMessage string `json:"activity_message,omitempty"`
+	OakSessionID     string `json:"oak_session_id"`
+	AgentRole        string `json:"agent_role,omitempty"`
+	TmuxPaneID       string `json:"tmux_pane_id,omitempty"`
+	Event            string `json:"event"`
+	Cwd              string `json:"cwd,omitempty"`
+	SessionID        string `json:"session_id,omitempty"`
+	SessionFile      string `json:"session_file,omitempty"`
+	SessionName      string `json:"session_name,omitempty"`
+	ActivityKind     string `json:"activity_kind,omitempty"`
+	ActivityMessage  string `json:"activity_message,omitempty"`
+	ActivityRunID    string `json:"activity_run_id,omitempty"`
+	ActivityTypingID string `json:"activity_typing_id,omitempty"`
 }
 
 func ParseAgentEvent(r io.Reader) (AgentEvent, error) {
@@ -78,6 +84,9 @@ func (s *Service) HandleAgentEvent(ctx context.Context, event AgentEvent) error 
 	}
 	if session.RightPaneID == "" {
 		return errors.New("oak-tree session is still starting")
+	}
+	if event.Event == "campfire_typing" || event.Event == "campfire_typing_end" {
+		return s.handleCampfireTyping(event)
 	}
 	if event.Event == "session_name_auto" || event.Event == "session_name_manual" {
 		if len(session.Agents) > 0 && event.AgentRole != "architect" {
@@ -151,6 +160,7 @@ func (s *Service) HandleAgentEvent(ctx context.Context, event AgentEvent) error 
 		case "agent_settled":
 			stored.AgentStatus = AgentStatusAttention
 		case "campfire":
+			clearCampfireTyping(stored, event)
 			return nil
 		default:
 			return fmt.Errorf("unknown agent event %q", event.Event)
@@ -166,7 +176,7 @@ func (s *Service) HandleAgentEvent(ctx context.Context, event AgentEvent) error 
 		_ = SetOakSessionOptions(ctx, s.Exec, session.TmuxSessionID, session.ID, session.LeftPaneID, piPaneID)
 	}
 	if event.Event == "campfire" {
-		return s.appendCampfire(*session, event.AgentRole, event.ActivityKind, event.ActivityMessage)
+		return s.appendCampfire(*session, event)
 	}
 	if shouldNotifyQuestion {
 		_ = s.Exec.Run(ctx, "notify-send", "Pi question waiting", agentQuestionNotificationBody(*session))
@@ -237,6 +247,7 @@ func (s *Service) handlePairedAgentEvent(ctx context.Context, session *Session, 
 		case "agent_settled":
 			agent.Status = AgentStatusAttention
 		case "campfire":
+			clearCampfireTyping(stored, event)
 		default:
 			return fmt.Errorf("unknown agent event %q", event.Event)
 		}
@@ -255,7 +266,7 @@ func (s *Service) handlePairedAgentEvent(ctx context.Context, session *Session, 
 		_ = SetOakSessionOptions(ctx, s.Exec, session.TmuxSessionID, session.ID, session.LeftPaneID, selectedPane)
 	}
 	if event.Event == "campfire" {
-		return s.appendCampfire(*session, event.AgentRole, event.ActivityKind, event.ActivityMessage)
+		return s.appendCampfire(*session, event)
 	}
 	if current == AgentStatusQuestion && previous != AgentStatusQuestion {
 		_ = s.Exec.Run(ctx, "notify-send", "Pi question waiting", agentQuestionNotificationBody(*session))
@@ -284,7 +295,42 @@ func unparkSession(session *Session) {
 	session.TagUpdatedAt = nil
 }
 
-func (s *Service) appendCampfire(session Session, role, kind, message string) error {
+func (s *Service) handleCampfireTyping(event AgentEvent) error {
+	if !campfireTypingIDPattern.MatchString(event.ActivityTypingID) {
+		return errors.New("invalid Campfire typing id")
+	}
+	identity := officeBridgeIdentity{
+		ManagedSessionID: event.OakSessionID, Role: event.AgentRole, PiSessionID: event.SessionID,
+		PaneID: event.TmuxPaneID, SessionFile: event.SessionFile,
+	}
+	return s.Store.UpdateSession(event.OakSessionID, func(session *Session) error {
+		if !officeBridgeMatches(*session, event.AgentRole, identity) {
+			return errors.New("Campfire writer is no longer active")
+		}
+		if event.Event == "campfire_typing_end" {
+			clearCampfireTyping(session, event)
+			return nil
+		}
+		if session.CampfireTyping == nil {
+			session.CampfireTyping = make(map[string]campfireTyping)
+		}
+		session.CampfireTyping[event.AgentRole] = campfireTyping{ID: event.ActivityTypingID, ExpiresAt: time.Now().UTC().Add(campfireTypingTTL)}
+		return nil
+	})
+}
+
+func clearCampfireTyping(session *Session, event AgentEvent) {
+	if event.ActivityTypingID != "" && session.CampfireTyping[event.AgentRole].ID == event.ActivityTypingID {
+		delete(session.CampfireTyping, event.AgentRole)
+	}
+}
+
+func (s *Service) appendCampfire(session Session, event AgentEvent) error {
+	kind, message := event.ActivityKind, event.ActivityMessage
+	runID := event.ActivityRunID
+	if !campfireRunIDPattern.MatchString(runID) {
+		runID = ""
+	}
 	return s.Store.UpdateCampfire(func(messages *[]CampfireMessage) error {
 		now := time.Now().UTC()
 		for i := len(*messages) - 1; i >= 0; i-- {
@@ -300,7 +346,7 @@ func (s *Service) appendCampfire(session Session, role, kind, message string) er
 			}
 			break
 		}
-		*messages = append(*messages, CampfireMessage{At: now, Kind: kind, Message: message, SourceSessionID: session.ID, AgentRole: role, Project: sessionProjectName(session)})
+		*messages = append(*messages, CampfireMessage{At: now, Kind: kind, Message: message, SourceSessionID: session.ID, AgentRole: event.AgentRole, Project: sessionProjectName(session), RunID: runID})
 		return nil
 	})
 }

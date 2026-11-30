@@ -83,6 +83,7 @@ func newCampfireReadHookCommand() *cobra.Command {
 			recent := make([]oaktree.CampfireMessage, len(messages))
 			for i := range messages {
 				recent[i] = messages[len(messages)-1-i]
+				recent[i].RunID = ""
 			}
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(recent)
 		},
@@ -92,6 +93,7 @@ func newCampfireReadHookCommand() *cobra.Command {
 func newAgentEventHookCommand() *cobra.Command {
 	var quiet bool
 	var oakSession, tmuxPane, eventName, cwd, sessionID, sessionFile, activityKind, activityMessage, legacyAgent, agentRole, sessionName string
+	var activityRunID, activityTypingID string
 	cmd := &cobra.Command{
 		Use:          "agent-event",
 		SilenceUsage: true,
@@ -110,6 +112,7 @@ func newAgentEventHookCommand() *cobra.Command {
 			} else {
 				event.OakSessionID, event.TmuxPaneID, event.Event, event.Cwd, event.SessionID, event.SessionFile = oakSession, tmuxPane, eventName, cwd, sessionID, sessionFile
 				event.ActivityKind, event.ActivityMessage, event.AgentRole, event.SessionName = activityKind, activityMessage, agentRole, sessionName
+				event.ActivityRunID, event.ActivityTypingID = activityRunID, activityTypingID
 			}
 			if err == nil {
 				err = svc.HandleAgentEvent(cmd.Context(), event)
@@ -136,5 +139,7 @@ func newAgentEventHookCommand() *cobra.Command {
 	_ = cmd.Flags().MarkHidden("agent")
 	cmd.Flags().StringVar(&activityKind, "activity-kind", "", "Campfire activity kind")
 	cmd.Flags().StringVar(&activityMessage, "activity-message", "", "Campfire activity message")
+	cmd.Flags().StringVar(&activityRunID, "activity-run-id", "", "Originating Pi run for a Campfire post")
+	cmd.Flags().StringVar(&activityTypingID, "activity-typing-id", "", "Campfire typing indicator id")
 	return cmd
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,7 +20,7 @@ func TestCampfireReadHookPrintsNewestTwelveFirst(t *testing.T) {
 	at := time.Now().UTC()
 	if err := svc.Store.UpdateCampfire(func(messages *[]oaktree.CampfireMessage) error {
 		for i := range 13 {
-			*messages = append(*messages, oaktree.CampfireMessage{At: at.Add(time.Duration(i) * time.Second), Message: fmt.Sprintf("message %d", i)})
+			*messages = append(*messages, oaktree.CampfireMessage{At: at.Add(time.Duration(i) * time.Second), Message: fmt.Sprintf("message %d", i), RunID: strings.Repeat("a", 48)})
 		}
 		return nil
 	}); err != nil {
@@ -38,5 +39,8 @@ func TestCampfireReadHookPrintsNewestTwelveFirst(t *testing.T) {
 	}
 	if len(got) != 12 || got[0].Message != "message 12" || got[len(got)-1].Message != "message 1" {
 		t.Fatalf("Campfire = %#v, want newest 12 first", got)
+	}
+	if strings.Contains(out.String(), "run_id") {
+		t.Fatal("shared Campfire output exposed private run IDs")
 	}
 }

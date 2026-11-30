@@ -109,6 +109,10 @@ The dashboard is a full-width, dense session table optimized for session managem
 
 In kanban layouts at least 120 columns wide, a `Campfire` rail appears to the right of the board. Pressing `c` hides or restores the rail; hiding it gives the kanban board the full width, and the preference persists across dashboard runs. The rail reads the global archive plus any live legacy per-session entries, deduplicates and sorts them newest-first, and shows each message's kind, project, relative age, and complete wrapped text. Closing a session leaves its archived messages intact. Narrower layouts keep the full-width board and omit the rail.
 
+Press `]` to focus Campfire. Move with `↑`/`↓` or `j`/`k`; the selection stays on the same post when new updates arrive. Press `r` to open the private composer, Enter to queue the steer, or `Esc` to go back. Pi adds the reply and the full quoted post to model context in the posting agent's current run, after its current response and tool calls. A queued reply can be dropped if the run ends or is cancelled before Pi uses it. It does not appear in the shared feed, start a new run, or wait for an answer. Posts from older extensions or ended runs cannot be steered. A failed send keeps the draft open; an unconfirmed send is not retried.
+
+The rail shows animated typing dots when Pi streams a `campfire_update` tool call. They clear on posting or cancellation and expire if Pi disconnects. Very fast posts can finish between dashboard refreshes.
+
 The dashboard no longer renders a live agent-pane preview or polls tmux capture output. Agent pane capture remains available to lifecycle/status inference and service-level integrations, but it is not part of the dashboard rendering loop.
 
 ## Session names

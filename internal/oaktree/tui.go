@@ -125,6 +125,7 @@ const (
 	modeCoordinationTask
 	modeCoordinationResult
 	modeCoordinationClose
+	modeCampfireReply
 )
 
 type tagOption struct {
@@ -595,6 +596,9 @@ type DashboardModel struct {
 	motionTickerActive   bool
 	kanbanView           bool
 	campfireHidden       bool
+	campfireFocused      bool
+	campfireSelection    string
+	campfireReply        campfireReplyModel
 	officeOpening        bool
 	kanbanBoardSessionID string
 	statusSeenAt         map[string]time.Time
@@ -1062,10 +1066,15 @@ func (m DashboardModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
+		if !m.campfireVisible() {
+			m.campfireFocused = false
+		}
 		if m.mode == modeCreate {
 			m.form.syncLayout(msg.Width, msg.Height)
 		} else if m.mode == modeNoteEditor {
 			m.noteInput.SetWidth(max(12, min(msg.Width, 100)-4))
+		} else if m.mode == modeCampfireReply {
+			m.campfireReply.input.SetWidth(campfireReplyWidth(msg.Width) - 2)
 		} else if m.mode >= modeCoordination && m.mode <= modeCoordinationClose {
 			m.groupDialog.input.SetWidth(max(10, min(msg.Width-10, 90)-len(m.groupDialog.input.Prompt)))
 		}
@@ -1346,6 +1355,14 @@ func (m DashboardModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = "office opened"
 		}
 		return m, nil
+	case campfireTargetMsg:
+		if m.mode == modeCampfireReply && m.campfireReply.post == msg.post {
+			m.campfireReply.checking = false
+			m.campfireReply.target, m.campfireReply.err = msg.target, msg.err
+		}
+		return m, nil
+	case campfireSteerMsg:
+		return m.finishCampfireSteer(msg), nil
 	case usageTickMsg:
 		return m, tea.Batch(m.usageCacheCmd(), m.usageTickCmd())
 	case animationTickMsg:
@@ -1360,6 +1377,8 @@ func (m DashboardModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateTagPicker(msg)
 		case modeNoteEditor:
 			return m.updateNoteEditor(msg)
+		case modeCampfireReply:
+			return m.updateCampfireReply(msg)
 		case modeCoordination, modeCoordinationName, modeCoordinationParticipants, modeCoordinationTask, modeCoordinationResult, modeCoordinationClose:
 			return m.updateCoordination(msg)
 		default:
@@ -1370,7 +1389,21 @@ func (m DashboardModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m DashboardModel) updateDashboard(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.mode == modeDashboard && m.campfireFocused && m.campfireVisible() {
+		switch msg.String() {
+		case "c", "v":
+			m.campfireFocused = false
+		case "q", "ctrl+c":
+		default:
+			return m.updateCampfire(msg)
+		}
+	}
 	switch msg.String() {
+	case "]":
+		if m.mode == modeDashboard && m.campfireVisible() {
+			m = m.focusCampfire()
+		}
+		return m, nil
 	case "f":
 		if m.mode == modeDashboard && !m.officeOpening {
 			m.officeOpening = true
@@ -1725,6 +1758,9 @@ func (m DashboardModel) View() tea.View {
 	if m.mode >= modeCoordination && m.mode <= modeCoordinationClose {
 		return m.renderCoordinationView(outerWidth, outerHeight)
 	}
+	if m.mode == modeCampfireReply {
+		return m.renderCampfireReply(outerWidth, outerHeight)
+	}
 	contentWidth := max(40, outerWidth-2)
 	header := m.renderHeader(contentWidth)
 	formView := ""
@@ -1848,7 +1884,7 @@ func (m DashboardModel) renderHeader(width int) string {
 
 func (m DashboardModel) renderBody(width, height int) string {
 	if m.kanbanView {
-		if width >= 118 && !m.campfireHidden {
+		if m.campfireVisible() {
 			railWidth := min(52, max(36, width/4))
 			return lipgloss.JoinHorizontal(lipgloss.Top, m.renderKanbanPanel(width-railWidth-3, height), " ", m.renderCampfireRail(railWidth, height))
 		}
@@ -1943,84 +1979,6 @@ func (m DashboardModel) renderSessionsPanel(width, height int) string {
 		rows = append(rows, m.renderSessionTableRow(m.sessions[i], i == m.selected, innerWidth))
 	}
 	return panelStyle.Render(strings.Join([]string{title, summary, head, strings.Join(rows, "\n")}, "\n"))
-}
-
-type campfireFeedItem struct {
-	project string
-	message CampfireMessage
-}
-
-func (m DashboardModel) renderCampfireRail(width, height int) string {
-	innerWidth := max(12, width-4)
-	panelStyle := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("60")).Padding(0, 1).Width(width).Height(max(5, height))
-	items := make([]campfireFeedItem, 0, len(m.campfire))
-	seen := make(map[string]struct{}, len(m.campfire))
-	add := func(project string, message CampfireMessage) {
-		key := message.SourceSessionID + "\x00" + message.At.UTC().Format(time.RFC3339Nano) + "\x00" + message.Kind + "\x00" + message.Message
-		if _, exists := seen[key]; exists {
-			return
-		}
-		seen[key] = struct{}{}
-		items = append(items, campfireFeedItem{project: project, message: message})
-	}
-	for _, message := range m.campfire {
-		add(message.Project, message)
-	}
-	for _, session := range m.sessions {
-		for _, message := range session.Campfire {
-			message.SourceSessionID = session.ID
-			add(sessionProjectName(session), message)
-		}
-	}
-	sort.SliceStable(items, func(i, j int) bool { return items[i].message.At.After(items[j].message.At) })
-
-	title := lipgloss.NewStyle().Foreground(lipgloss.Color("214")).Bold(true).Render("🔥 Campfire")
-	live := lipgloss.NewStyle().Foreground(lipgloss.Color("82")).Bold(true).Render("LIVE")
-	title += strings.Repeat(" ", max(1, innerWidth-lipgloss.Width(title)-lipgloss.Width(live))) + live
-	if len(items) == 0 {
-		empty := lipgloss.NewStyle().Foreground(lipgloss.Color("242")).Render("No sparks yet.")
-		return panelStyle.Render(title + "\n\n" + empty)
-	}
-
-	lines := []string{title}
-	remaining := max(0, height-3)
-	for _, item := range items {
-		kind, color := campfireKindStyle(item.message.Kind)
-		age := formatRelativeAge(item.message.At, m.renderTime())
-		project := strings.TrimSpace(item.project)
-		if project == "" {
-			project = "session"
-		}
-		meta := renderTinyPill(kind, color) + " " + lipgloss.NewStyle().Foreground(lipgloss.Color(color)).Bold(true).Render(ansi.Truncate(project, max(1, innerWidth-lipgloss.Width(kind)-lipgloss.Width(age)-5), "…"))
-		if age != "" {
-			meta += " " + lipgloss.NewStyle().Foreground(lipgloss.Color("242")).Render(age)
-		}
-		wrapped := strings.Split(clipgloss.Wrap(item.message.Message, innerWidth, "-_/"), "\n")
-		needed := 1 + len(wrapped)
-		if len(lines) > 1 {
-			needed++
-		}
-		if needed > remaining {
-			if len(lines) == 1 && remaining >= 2 {
-				lines = append(lines, meta)
-				visible := min(len(wrapped), max(0, remaining-2))
-				for _, line := range wrapped[:visible] {
-					lines = append(lines, lipgloss.NewStyle().Foreground(lipgloss.Color("252")).Render(line))
-				}
-				lines = append(lines, lipgloss.NewStyle().Foreground(lipgloss.Color("242")).Render("↕ resize to read full message"))
-			}
-			break
-		}
-		if len(lines) > 1 {
-			lines = append(lines, "")
-		}
-		lines = append(lines, meta)
-		for _, line := range wrapped {
-			lines = append(lines, lipgloss.NewStyle().Foreground(lipgloss.Color("252")).Render(line))
-		}
-		remaining -= needed
-	}
-	return panelStyle.Render(strings.Join(lines, "\n"))
 }
 
 func campfireKindStyle(kind string) (string, string) {
@@ -2827,6 +2785,13 @@ func joinStatusItems(width int, items []string) string {
 }
 
 func (m DashboardModel) footerBindings() []key.Binding {
+	if m.campfireFocused && m.campfireVisible() {
+		return []key.Binding{
+			key.NewBinding(key.WithKeys("j", "k", "up", "down"), key.WithHelp("j/k", "select post")),
+			key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "reply")),
+			key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back to board")),
+		}
+	}
 	switch m.mode {
 	case modeCreate:
 		return []key.Binding{
@@ -2863,6 +2828,9 @@ func (m DashboardModel) footerBindings() []key.Binding {
 				campfireAction = "show fire"
 			}
 			bindings = append(bindings, key.NewBinding(key.WithKeys("c"), key.WithHelp("c", campfireAction)))
+			if m.campfireVisible() {
+				bindings = append(bindings, key.NewBinding(key.WithKeys("]"), key.WithHelp("]", "campfire")))
+			}
 			for _, session := range m.sessions {
 				if session.Tag == SessionTagTesting {
 					bindings = append(bindings, key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "area")))

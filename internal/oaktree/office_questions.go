@@ -43,20 +43,22 @@ type officeToolFailures struct {
 }
 
 type officeBridge struct {
-	path         string
-	Identity     officeBridgeIdentity `json:"identity"`
-	Flows        []officeQuestion     `json:"flows"`
-	ToolFailures *officeToolFailures  `json:"toolFailures"`
-	LatestAnswer string               `json:"latestAnswer"`
+	path          string
+	Identity      officeBridgeIdentity `json:"identity"`
+	Flows         []officeQuestion     `json:"flows"`
+	ToolFailures  *officeToolFailures  `json:"toolFailures"`
+	LatestAnswer  string               `json:"latestAnswer"`
+	CampfireRunID string               `json:"campfireRunId"`
 }
 
 type officeBridgeReply struct {
-	OK           bool                 `json:"ok"`
-	Error        string               `json:"error"`
-	Identity     officeBridgeIdentity `json:"identity"`
-	Flows        []officeQuestion     `json:"flows"`
-	ToolFailures *officeToolFailures  `json:"toolFailures"`
-	LatestAnswer string               `json:"latestAnswer"`
+	OK            bool                 `json:"ok"`
+	Error         string               `json:"error"`
+	Identity      officeBridgeIdentity `json:"identity"`
+	Flows         []officeQuestion     `json:"flows"`
+	ToolFailures  *officeToolFailures  `json:"toolFailures"`
+	LatestAnswer  string               `json:"latestAnswer"`
+	CampfireRunID string               `json:"campfireRunId"`
 }
 
 func officeBridgeRequest(socket string, request any, timeout time.Duration) (officeBridgeReply, error) {
@@ -114,7 +116,7 @@ func officeBridges(stateDir string) []officeBridge {
 				return
 			}
 			mu.Lock()
-			bridges = append(bridges, officeBridge{path: socket, Identity: reply.Identity, Flows: reply.Flows, ToolFailures: reply.ToolFailures, LatestAnswer: reply.LatestAnswer})
+			bridges = append(bridges, officeBridge{path: socket, Identity: reply.Identity, Flows: reply.Flows, ToolFailures: reply.ToolFailures, LatestAnswer: reply.LatestAnswer, CampfireRunID: reply.CampfireRunID})
 			mu.Unlock()
 		}(socket)
 	}
