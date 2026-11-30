@@ -25,11 +25,7 @@ export function agentState(data) {
   return ['working', 'question', 'ready'].includes(data.status) ? data.status : 'unknown';
 }
 
-export function todoLoad(todo) {
-  return todo ? {completed:todo.completed,level:Math.min(4,todo.completed)} : null;
-}
-
-export function plateLoadingFor(station,level) {
+export function plateLoadingFor(station) {
   const sleeve={
     'squat-rack':{x:1.02,y:1.54,z:0},
     'deadlift-platform':{x:1.02,y:.415,z:0},
@@ -37,8 +33,8 @@ export function plateLoadingFor(station,level) {
     'leg-press':{x:.95,y:.85,z:1.5},
   }[station.kind];
   if(!sleeve)return null;
-  const target={x:station.position.x+sleeve.x+level*.16,y:sleeve.y,z:station.position.z+sleeve.z};
-  return {stage:'approach',level,target,pickup:{x:station.position.x+2.3,z:station.position.z+2},
+  const target={x:station.position.x+sleeve.x,y:sleeve.y,z:station.position.z+sleeve.z};
+  return {stage:'approach',target,pickup:{x:station.position.x+2.3,z:station.position.z+2},
     position:{x:target.x+.55,z:target.z+.55},rack:{x:station.position.x+2.3,y:.72,z:station.position.z+2.35}};
 }
 

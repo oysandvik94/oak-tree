@@ -11,7 +11,7 @@ const assert=require('node:assert/strict');
   const record=JSON.parse(fs.readFileSync(path.join(stateDir,'office.json'),'utf8'));
   const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox','--enable-unsafe-swiftshader']});
   const errors=[],now=new Date().toISOString();
-  const make=(role,status)=>({id:`Loader:${role}`,sessionId:'Loader',project:'sample-project',name:'Plate loading',branch:'feature/loading',role,status,sessionState:'working',activity:'Work on the fixture',updatedAt:now,notes:[],questions:[],todo:{total:2,completed:1,in_progress:1,pending:0,tasks:[]}});
+  const make=(role,status)=>({id:`Loader:${role}`,sessionId:'Loader',project:'sample-project',name:'Plate loading',branch:'feature/loading',role,status,sessionState:'working',activity:'Work on the fixture',updatedAt:now,notes:[],questions:[]});
   let agents=[make('architect','working'),make('junior','ready')];
   const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});
   page.setDefaultTimeout(90000);
@@ -57,9 +57,6 @@ const assert=require('node:assert/strict');
     await page.waitForFunction(()=>window.oakGym.getInfo().positions['Loader:architect'].loading?.stage==='pickup');
     await shot('pickup');
     await page.waitForFunction(()=>window.oakGym.getInfo().positions['Loader:architect'].loading?.stage==='insert');
-    agents[0].todo.completed=0;
-    await page.waitForFunction(()=>{const a=window.oakGym.getInfo().positions['Loader:architect'];return a.loadLevel===0&&!a.loading;});
-    assert.equal((await page.evaluate(actor)).carryingPlate,false);
     // A new question during loading must cancel it cleanly, not leave a held prop.
     agents=[make('architect','working'),make('junior','ready')];
     await page.reload();
@@ -70,7 +67,7 @@ const assert=require('node:assert/strict');
     assert.equal(interrupted.loading,null);assert.equal(interrupted.carryingPlate,false);
     assert.equal(interrupted.interaction,null);
     assert.deepEqual(errors,[]);
-    console.log(`PASS: machine-bound handoff/carry/load/exercise, supplier removal, stand pickup, task-load reset and question interruption. Frames: ${stateDir}/loading-*.png`);
+    console.log(`PASS: machine-bound handoff/carry/load/exercise, supplier removal, stand pickup and question interruption. Frames: ${stateDir}/loading-*.png`);
   }catch(error){
     console.error('Loading check failed:',error.message);
     console.error('Positions:',await page.evaluate(()=>window.oakGym?.getInfo().positions).catch(()=>null));

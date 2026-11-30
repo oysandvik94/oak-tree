@@ -7,11 +7,11 @@ import (
 	"time"
 )
 
-func TestOfficeCampfireIsIndependentOfRoleTasks(t *testing.T) {
+func TestOfficeCampfireDeduplicatesWithoutLosingRole(t *testing.T) {
 	now := time.Now().UTC()
 	session := Session{ID: "one", Root: "/repo/example", Branch: "feature/names", Agents: map[string]PairedAgent{
-		"architect": {Status: AgentStatusWorking, Todo: &TodoSummary{Tasks: []TodoTask{{Subject: "Design the change", Status: "in_progress"}}}},
-		"junior":    {Status: AgentStatusWorking, Todo: &TodoSummary{Tasks: []TodoTask{{Subject: "Implement the change", Status: "in_progress"}}}},
+		"architect": {Status: AgentStatusWorking},
+		"junior":    {Status: AgentStatusWorking},
 	}}
 	post := CampfireMessage{At: now.Add(-time.Second), SourceSessionID: session.ID, AgentRole: "junior", Kind: "discovery", Message: "Found the cause."}
 	posts := []CampfireMessage{post}
@@ -21,8 +21,8 @@ func TestOfficeCampfireIsIndependentOfRoleTasks(t *testing.T) {
 	}
 	store := NewStore(t.TempDir())
 	entries, err := updateOfficeActivityHistory(store, &snapshot)
-	if err != nil || len(entries) != 3 {
-		t.Fatalf("Campfire masked by tasks: entries=%+v err=%v", entries, err)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("Campfire activity: entries=%+v err=%v", entries, err)
 	}
 	entry := entries[0]
 	if entry.AgentID != "one:junior" || entry.Author != "feature/names · junior" || entry.Source != "CAMPFIRE UPDATE" || entry.Text != post.Message || entry.Time != post.At.Format(time.RFC3339Nano) {
@@ -31,14 +31,14 @@ func TestOfficeCampfireIsIndependentOfRoleTasks(t *testing.T) {
 	posts = append(posts, post)
 	snapshot = officeSnapshotFrom([]Session{session}, posts, nil, now)
 	entries, err = updateOfficeActivityHistory(store, &snapshot)
-	if err != nil || len(entries) != 3 {
+	if err != nil || len(entries) != 1 {
 		t.Fatalf("poll or archive duplication replayed: entries=%+v err=%v", entries, err)
 	}
 	post.At = now
 	posts = append(posts, post)
 	snapshot = officeSnapshotFrom([]Session{session}, posts, nil, now)
 	entries, err = updateOfficeActivityHistory(store, &snapshot)
-	if err != nil || len(entries) != 4 || entries[3].Key == entry.Key {
+	if err != nil || len(entries) != 2 || entries[1].Key == entry.Key {
 		t.Fatalf("new occurrence of same Campfire text lost: entries=%+v err=%v", entries, err)
 	}
 	if err := clearOfficeActivityHistory(store); err != nil {

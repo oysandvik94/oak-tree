@@ -7,13 +7,12 @@ export function createTrainingEquipment(art, station, parent) {
   root.position.set(station.position.x,0,station.position.z);root.add(structure);parent.add(root);
   const {iron,edge,dark,gold,woodLight,rubber,cloth}=art;
   const box=(w,h,d,x,y,z,material=iron,group=structure)=>art.box(w,h,d,x,y,z,material,group);
-  const arms=[],plates=[],weightBlocks=[],up=new T.Vector3(0,1,0);
-  let bar,footplate,roller,cable,selector,loadLevel=0;
+  const arms=[],up=new T.Vector3(0,1,0);
+  let bar,footplate,roller,cable,selector,stackTop,rightPlate;
   function loadPlates(group,start){
-    for(let level=0;level<=4;level++)for(const side of [-1,1]){
-      const plate=art.plate(side*(start+level*.16),0,0,level%2?.27:.32,level%2?'#a38f6b':'#5d6b61',group);
-      art.batch(plate);plates.push({plate,level,side});
-    }
+    art.batch(art.plate(-start,0,0,.32,'#5d6b61',group));
+    rightPlate=art.plate(start,0,0,.32,'#5d6b61',group);
+    art.batch(rightPlate);
   }
   function barbell(y,width=3.8){
     const group=new T.Group();root.add(group);group.position.y=y;
@@ -33,10 +32,10 @@ export function createTrainingEquipment(art, station, parent) {
     for(const x of [.86,1.34])box(.035,1.8,.035,x,1.2,z+.13,edge);
     for(let i=0;i<7;i++){
       const block=new T.Group();root.add(block);block.position.set(1.1,.35+i*.065,z+.14);
-      block.userData.restY=block.position.y;
-      box(.59,.055,.28,0,0,0,i%2?iron:edge,block);art.batch(block);weightBlocks.push(block);
+      box(.59,.055,.28,0,0,0,i%2?iron:edge,block);art.batch(block);stackTop=block;
     }
-    selector=box(.2,.035,.035,1.43,.35+6*.065,z+.3,gold,root);
+    stackTop.userData.restY=stackTop.position.y;
+    selector=box(.2,.035,.035,1.43,stackTop.position.y,z+.3,gold,root);
   }
   function frame(height=2.5){
     for(const x of [-.8,.8]){box(.12,height,.12,x,height/2+.15,-.8);box(.22,.08,2,x,.16,0);}
@@ -99,28 +98,22 @@ export function createTrainingEquipment(art, station, parent) {
     box(.95,.22,.28,0,0,0,cloth,roller);box(1.2,.06,.06,0,0,0,edge,roller);art.batch(roller);
     for(const x of [-.55,.55])box(.06,.06,.6,x,.67,0,edge);
   }
-  const loadingPlan=plateLoadingFor(station,0),loosePlate=new T.Group();parent.add(loosePlate);
-  const looseVariants=[];
+  const loadingPlan=plateLoadingFor(station),loosePlate=new T.Group();parent.add(loosePlate);
   if(loadingPlan){
     const x=loadingPlan.rack.x-station.position.x,z=loadingPlan.rack.z-station.position.z;
     box(.55,.08,.55,x,.08,z,dark);box(.08,.57,.08,x,.4,z,iron);box(.38,.06,.12,x,.64,z,edge);
-    for(let level=0;level<=4;level++){
-      const plate=art.plate(0,0,0,level%2?.27:.32,level%2?'#a38f6b':'#5d6b61',loosePlate);
-      art.batch(plate);looseVariants.push(plate);
-    }
+    art.batch(art.plate(0,0,0,.32,'#5d6b61',loosePlate));
   }
   loosePlate.visible=false;
   art.decal(exercises[kind].label.toUpperCase(),'',0,.15,kind==='bench-press'?1.1:1.65,2.5,.25,{parent:structure,rotation:[-Math.PI/2,0,0],font:12});
   art.batch(structure);
   const left=new T.Vector3(),right=new T.Vector3(),middle=new T.Vector3();
   function update(actor,pose,partner){
-    if(actor)loadLevel=actor.load.level;
     const loading=actor?.loading,inserted=loading?.stage==='insert'&&loading.progress>=.8;
-    for(const {plate,level,side} of plates)plate.visible=level<=loadLevel&&!(loading&&!inserted&&side===1&&level===loading.level);
+    if(rightPlate)rightPlate.visible=!loading||inserted;
     loosePlate.visible=Boolean(loading&&!inserted);
     if(inserted)loosePlate.position.copy(loading.target);
     if(loosePlate.visible){
-      looseVariants.forEach((plate,level)=>plate.visible=level===loading.level);
       const target=new T.Vector3().copy(loading.rack);
       if(loading.stage==='handoff'){
         const giver=loading.progress<.5&&partner,holder=giver||actor,hand=holder.partnerMoment?.hand??1;
@@ -149,8 +142,10 @@ export function createTrainingEquipment(art, station, parent) {
       }
     }
     const lift=actor?pose.machineLift*.3:0;
-    weightBlocks.forEach((block,index)=>block.position.y=block.userData.restY+(index>=6-loadLevel?lift:0));
-    if(selector)selector.position.y=.35+(6-loadLevel)*.065+lift;
+    if(selector){
+      stackTop.position.y=stackTop.userData.restY+lift;
+      selector.position.y=stackTop.position.y;
+    }
     for(const arm of arms){
       const hand=actor&&!pose.released?(arm.side<0?left:right):middle.set(arm.side*1.02,1.34,.3);
       arm.grip.position.copy(hand);const direction=hand.clone().sub(arm.hinge);
@@ -171,5 +166,5 @@ export function createTrainingEquipment(art, station, parent) {
       cable.quaternion.setFromUnitVectors(up,direction.normalize());
     }
   }
-  update(null);return {root,update,platePosition:()=>({x:loosePlate.position.x,y:loosePlate.position.y,z:loosePlate.position.z}),get loadLevel(){return loadLevel;}};
+  update(null);return {root,update,platePosition:()=>({x:loosePlate.position.x,y:loosePlate.position.y,z:loosePlate.position.z})};
 }

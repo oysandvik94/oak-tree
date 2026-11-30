@@ -132,7 +132,7 @@ n          create session
 t          set session status
 e          edit selected session note
 g          create/open a coordination group
-space      fold/show grouped cards in kanban; expand todos in table
+space      fold/show grouped cards in kanban
 x          close selected session
 o          open cached PR for selected session
 p          refresh PR for selected session
@@ -149,7 +149,7 @@ Press `f` in the dashboard or run:
 oak-tree office
 ```
 
-The local browser office is **Oak Athletic**, a cozy voxel gym with five compact zones: training (working), coaching (questions), recovery (ready), review, and a help bay (blocked). Each paired agent follows its own live status; session or coordination-group review/blocked tags take precedence. Group members share a colored armband. Questions remain answerable in every zone. The inspector includes current activity, recorded tasks, cached PR/CI details, replies and sticky notes. Double-click a character or choose **Open session** to focus its session when the tmux client and Hyprland window are unambiguous. Drag to orbit, scroll to zoom, right-drag to pan. The scene has no header or control panels; lighting follows Bergen’s seasonal sunlight. State markers update immediately; walking and exercise animations never change real work.
+The local browser office is **Oak Athletic**, a cozy voxel gym with five compact zones: training (working), coaching (questions), recovery (ready), review, and a help bay (blocked). Each paired agent follows its own live status; session or coordination-group review/blocked tags take precedence. Group members share a colored armband. Questions remain answerable in every zone. The inspector includes current activity, cached PR/CI details, replies and sticky notes. Double-click a character or choose **Open session** to focus its session when the tmux client and Hyprland window are unambiguous. Drag to orbit, scroll to zoom, right-drag to pan. The scene has no header or control panels; lighting follows Bergen’s seasonal sunlight. State markers update immediately; walking and exercise animations never change real work.
 
 The 3D view needs a WebGL2-capable browser and `xdg-open`, not a special terminal, npm, or Python. Its authenticated server binds only to loopback, reuses a private runtime record, and stops after thirty minutes without activity. Click a supported pi-ask question bubble to answer from the browser. Existing Pi sessions need the updated managed extension and an idle `/reload`. Animation and question delivery add no background AI calls or prompt overhead; answers use Pi's normal conversation flow. If 3D rendering is unavailable, the roster, questions and other DOM controls remain usable. Keep the terminal dashboard for session management. See [Agent Office](docs/session-lifecycle.md#agent-office) for controls and lifecycle details.
 
@@ -192,10 +192,6 @@ Wide kanban layouts include a live `Campfire` rail beside the board. Managed Pi 
 Managed Pi sessions can also call `campfire_read` to see the newest 12 archived posts, newest first. This is the same shared Campfire—not a second channel—and is intended for occasional ambient awareness or a genuine brief reaction. It must not be polled or used for direct task coordination; use pi-intercom for that.
 
 Campfire messages are limited to 140 characters. Oak-tree rejects invalid kinds and terminal control characters, ignores duplicate or overly frequent routine updates, and keeps the latest 200 messages in a global archive. Closing a session does not remove its messages, and the rail wraps each displayed message in full. Legacy per-session messages remain visible alongside the archive until their session closes and archives them.
-
-## Todo Status
-
-For Pi sessions using `@juicesharp/rpiv-todo`, the wide dashboard table shows completed and total tasks in a `TODO` column. `◐ 1/3` means a task is in progress, `○ 1/3` means work is pending with nothing active, and `✓ 3/3` means all tasks are complete. Press `space` on a session with todo details to expand or collapse its task subjects inline. Oak-tree restores the latest todo snapshot when Pi starts and updates it after each successful `todo` tool call. Compact layouts hide the summary column.
 
 ## Git Worktree Status
 
@@ -243,7 +239,7 @@ logs/       command debug logs
 ```
 
 Session JSON may include cached PR metadata under `pr`. That cache is updated by dashboard background refresh for missing or stale branch-backed sessions, and by explicit PR refresh.
-Session JSON may include a manual status under `tag`, such as `waiting_review` or the legacy-compatible `testing` value used for `BLOCKED`, and a Pi todo summary under `todo`. Legacy per-session `campfire` activity is archived globally when that session closes.
+Session JSON may include a manual status under `tag`, such as `waiting_review` or the legacy-compatible `testing` value used for `BLOCKED`. Legacy per-session `campfire` activity is archived globally when that session closes.
 Agent usage data is cached separately under `cache/usage.json`.
 
 User configuration is stored separately under:
@@ -285,7 +281,7 @@ tail -50 ~/.local/state/oak-tree/logs/oak-tree.log
 - The editor command is currently fixed to `nvim`.
 - Live tmux behavior should be manually tested after changes that touch tmux commands or dashboard preview.
 
-Pi sessions report lifecycle and `rpiv-todo` summary events directly to `oak-tree hook agent-event` and include a blocking `question` tool. Usage totals are backed by `ccusage`.
+Pi sessions report lifecycle events directly to `oak-tree hook agent-event` and include a blocking `question` tool. Usage totals are backed by `ccusage`.
 
 ## Development
 

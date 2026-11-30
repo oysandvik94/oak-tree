@@ -7,7 +7,7 @@ import {daylightAt} from './lighting.js';
 import {exercises, floorExercises, shuffled, validateExercises} from './exercises.js';
 import {createGymEventTracker} from './events.js';
 import {gymPose, applyGymPose, trainingSetDuration, gymTravelSpeed} from './motion.js';
-import {zones, agentState, hash, layoutFor, stationFor, stationRoute, isEquipment, trainingRotations, todoLoad, plateLoadingFor} from './state.js';
+import {zones, agentState, hash, layoutFor, stationFor, stationRoute, isEquipment, trainingRotations, plateLoadingFor} from './state.js';
 import {recoveryOrder, updatePartners} from './partners.js';
 import {placeOverlays} from './overlays.js';
 import {createOrbitalDepartures} from './departures.js';
@@ -168,7 +168,7 @@ export function createGymView({canvas, stage, labels, onSelect, onOpen, onFrame,
     label.addEventListener('pointerenter',()=>setHovered(data.id));label.addEventListener('pointerleave',()=>setHovered(null));
     label.addEventListener('focus',()=>dirty=true);label.addEventListener('blur',()=>dirty=true);
     label.addEventListener('click',()=>onSelect(data.id,true));label.addEventListener('dblclick',()=>onOpen(data.id));labels.append(label);
-    return {...model,data,identity,station,position:{...position},home:position,path:[],marker,selection,band,label,labelDetails:details,arrivedAt:time,rotationAt:time,lastEquipment:null,exerciseOrder:[],floorExercise:shuffled(floorExercises)[0],floorChangeAt:0,reactionSince:-Infinity,event:null,eventQueue:[],pendingStation:null,load:todoLoad(data.todo)||{completed:null,level:0}};
+    return {...model,data,identity,station,position:{...position},home:position,path:[],marker,selection,band,label,labelDetails:details,arrivedAt:time,rotationAt:time,lastEquipment:null,exerciseOrder:[],floorExercise:shuffled(floorExercises)[0],floorChangeAt:0,reactionSince:-Infinity,event:null,eventQueue:[],pendingStation:null};
   }
   function advanceEvent(actor){
     if(actor.event&&time<actor.event.startedAt+actor.event.duration)return;
@@ -185,7 +185,7 @@ export function createGymView({canvas, stage, labels, onSelect, onOpen, onFrame,
   }
   function assignStation(actor, station) {
     if(actor.event){actor.pendingStation=station;return;}
-    actor.loading=!reducedMotion&&isEquipment(station)?plateLoadingFor(station,actor.load.level):null;
+    actor.loading=!reducedMotion&&isEquipment(station)?plateLoadingFor(station):null;
     actor.partnerMoment=null;
     const destination=actor.loading?{kind:'spotter',equipmentId:station.id,position:actor.loading.pickup}:station;
     actor.path=stationRoute(layout,actor.position,destination);
@@ -275,9 +275,7 @@ export function createGymView({canvas, stage, labels, onSelect, onOpen, onFrame,
       if(Math.hypot(actor.station.position.x-station.position.x,actor.station.position.z-station.position.z)>.01||previousState!==state||actor.station.kind!==station.kind)assignStation(actor,station);
       if(previousState!==state||actor.data.spotting!==item.spotting){actor.reactionSince=time;actor.partnerMoment=null;actor.setupUntil=null;}
       if(state==='working'&&!item.spotting&&(previousState!=='working'||actor.data.spotting)){actor.rotationAt=time;starting.add(item.id);}
-      actor.data=item;actor.state=state;actor.load=todoLoad(item.todo)||actor.load;
-      if(actor.loading&&actor.loading.level!==actor.load.level)finishLoading(actor);
-      actor.weights.forEach(weight=>weight.scale.setScalar(.9*(1+actor.load.level*.12)));
+      actor.data=item;actor.state=state;
       if(reducedMotion){actor.position={...actor.home};actor.path=[];}
       actor.marker.material=art.mat(zones.find(z=>z.id===state)?.color||'#a5a5a5');
       actor.band.visible=Boolean(item.group);if(item.group)actor.band.material=art.mat(new T.Color().setHSL((hash(item.group.id)%360)/360,.4,.6).getHex());
@@ -443,10 +441,10 @@ export function createGymView({canvas, stage, labels, onSelect, onOpen, onFrame,
         departures:[...departures.active].map(([sessionId,effect])=>({sessionId,age:time-effect.startedAt,agents:effect.members.map(member=>member.id)})),
         positions:Object.fromEntries([...actors].map(([id,actor])=>[id,{
           ...actor.position,state:actor.state,routine:actor.routine,station:actor.station.kind,stationId:actor.station.id||null,spotting:actor.data.spotting||null,status:actor.data.status,event:actor.event?.type||null,eventExercise:actor.event?.exercise||null,
-          completedTodos:actor.load.completed,loadLevel:actor.load.level,interaction:actor.partnerMoment?.type||null,company:Boolean(actor.company),carryingPlate:actor.loading?.stage==='carry',loading:actor.loading?{stage:actor.loading.stage,progress:actor.loading.progress||0,target:actor.loading.target,plate:equipment.get(actor.station.id).platePosition()}:null,
+          interaction:actor.partnerMoment?.type||null,company:Boolean(actor.company),carryingPlate:actor.loading?.stage==='carry',loading:actor.loading?{stage:actor.loading.stage,progress:actor.loading.progress||0,target:actor.loading.target,plate:equipment.get(actor.station.id).platePosition()}:null,
           moving:actor.path.length>0||Boolean(actor.localWalking),screen:screenPoint(actor.torso.localToWorld(projected.set(0,.35,.23))),
         }])),
-        equipment:layout.equipment.map(({id,kind,position})=>({id,kind,...position,loadLevel:equipment.get(id).loadLevel,occupant:[...actors.values()].find(actor=>actor.station.id===id)?.data.id||null})),
+        equipment:layout.equipment.map(({id,kind,position})=>({id,kind,...position,occupant:[...actors.values()].find(actor=>actor.station.id===id)?.data.id||null})),
         drawCalls:renderer.info.render.calls,
       };
     },

@@ -53,7 +53,6 @@ type officeAgentState struct {
 	Questions      []officeQuestion    `json:"questions"`
 	Group          *officeGroup        `json:"group,omitempty"`
 	ToolFailures   *officeToolFailures `json:"toolFailures,omitempty"`
-	Todo           *TodoSummary        `json:"todo,omitempty"`
 	PR             *PRInfo             `json:"pr,omitempty"`
 }
 
@@ -134,19 +133,11 @@ func officeSnapshotFrom(sessions []Session, posts []CampfireMessage, groups []Co
 				state = member.parked
 			}
 		}
-		add := func(role string, status AgentStatus, todo *TodoSummary) {
+		add := func(role string, status AgentStatus) {
 			name := officeStatus(status)
 			activity, source := name, "status"
 			if latest.Message != "" && !latest.At.After(now) && now.Sub(latest.At) <= 10*time.Minute {
 				activity, source = latest.Message, "session"
-			}
-			if todo != nil {
-				for _, task := range todo.Tasks {
-					if task.Status == "in_progress" && strings.TrimSpace(task.Subject) != "" {
-						activity, source = task.Subject, "task"
-						break
-					}
-				}
 			}
 			id := session.ID
 			if role != "" {
@@ -160,10 +151,10 @@ func officeSnapshotFrom(sessions []Session, posts []CampfireMessage, groups []Co
 			if project == "." || project == string(filepath.Separator) {
 				project = "session"
 			}
-			result.Agents = append(result.Agents, officeAgentState{ID: id, SessionID: session.ID, Project: project, Name: displayName, Notes: session.StickyNotes[role], Branch: session.Branch, Role: role, Status: name, SessionState: state, Activity: activity, ActivitySource: source, UpdatedAt: updated.UTC(), Group: group, Todo: todo, PR: session.PR})
+			result.Agents = append(result.Agents, officeAgentState{ID: id, SessionID: session.ID, Project: project, Name: displayName, Notes: session.StickyNotes[role], Branch: session.Branch, Role: role, Status: name, SessionState: state, Activity: activity, ActivitySource: source, UpdatedAt: updated.UTC(), Group: group, PR: session.PR})
 		}
 		if len(session.Agents) == 0 {
-			add("", session.AgentStatus, session.Todo)
+			add("", session.AgentStatus)
 			continue
 		}
 		roles := make([]string, 0, len(session.Agents))
@@ -173,7 +164,7 @@ func officeSnapshotFrom(sessions []Session, posts []CampfireMessage, groups []Co
 		sort.Strings(roles)
 		for _, role := range roles {
 			agent := session.Agents[role]
-			add(role, agent.Status, agent.Todo)
+			add(role, agent.Status)
 		}
 	}
 	for _, post := range posts {

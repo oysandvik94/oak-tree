@@ -36,7 +36,7 @@ func TestOfficeActivityDeduplicatesPollsRenamesAndStatusCycles(t *testing.T) {
 func TestOfficeActivityRestartAndClearKeepSeen(t *testing.T) {
 	dir := t.TempDir()
 	snapshot := officeSnapshot{UpdatedAt: time.Now(), Agents: []officeAgentState{{
-		ID: "one", Project: "project", SessionState: "working", ActivitySource: "task", Activity: "Write code",
+		ID: "one", Project: "project", SessionState: "working", ActivitySource: "status",
 	}}}
 	entries, err := updateOfficeActivityHistory(NewStore(dir), &snapshot)
 	if err != nil || len(entries) != 1 {
@@ -44,7 +44,7 @@ func TestOfficeActivityRestartAndClearKeepSeen(t *testing.T) {
 	}
 	store := NewStore(dir)
 	entries, err = updateOfficeActivityHistory(store, &snapshot)
-	if err != nil || len(entries) != 1 || entries[0].Text != "Write code" {
+	if err != nil || len(entries) != 1 || entries[0].Text != "Working" {
 		t.Fatalf("restart lost or duplicated activity: entries=%+v err=%v", entries, err)
 	}
 	if err := clearOfficeActivityHistory(store); err != nil {
@@ -54,9 +54,9 @@ func TestOfficeActivityRestartAndClearKeepSeen(t *testing.T) {
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("clear replayed seen activity: entries=%+v err=%v", entries, err)
 	}
-	snapshot.Agents[0].Activity = "Review code"
+	snapshot.Agents[0].SessionState = "ready"
 	entries, err = updateOfficeActivityHistory(NewStore(dir), &snapshot)
-	if err != nil || len(entries) != 1 || entries[0].Text != "Review code" {
+	if err != nil || len(entries) != 1 || entries[0].Text != "Ready" {
 		t.Fatalf("new activity after clear: entries=%+v err=%v", entries, err)
 	}
 }
@@ -64,8 +64,8 @@ func TestOfficeActivityRestartAndClearKeepSeen(t *testing.T) {
 func TestOfficeActivityDistinctAgentsAndQuestions(t *testing.T) {
 	store := NewStore(t.TempDir())
 	snapshot := officeSnapshot{UpdatedAt: time.Now(), Agents: []officeAgentState{
-		{ID: "one", ActivitySource: "task", Activity: "Same task"},
-		{ID: "two", ActivitySource: "task", Activity: "Same task"},
+		{ID: "one", ActivitySource: "status", SessionState: "working"},
+		{ID: "two", ActivitySource: "status", SessionState: "working"},
 	}}
 	entries, err := updateOfficeActivityHistory(store, &snapshot)
 	if err != nil || len(entries) != 2 || entries[0].Key == entries[1].Key {
@@ -89,7 +89,7 @@ func TestOfficeActivityRetentionBounds(t *testing.T) {
 	store := NewStore(t.TempDir())
 	snapshot := officeSnapshot{UpdatedAt: time.Now()}
 	for i := 0; i < maxOfficeActivitySeen+5; i++ {
-		snapshot.Agents = append(snapshot.Agents, officeAgentState{ID: fmt.Sprintf("agent-%04d", i), ActivitySource: "task", Activity: "Same task"})
+		snapshot.Agents = append(snapshot.Agents, officeAgentState{ID: fmt.Sprintf("agent-%04d", i), ActivitySource: "status", SessionState: "working"})
 	}
 	entries, err := updateOfficeActivityHistory(store, &snapshot)
 	if err != nil {

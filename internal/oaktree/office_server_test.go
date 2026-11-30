@@ -275,11 +275,11 @@ func TestOfficeGroupReadErrorReturnsFailure(t *testing.T) {
 	}
 }
 
-func TestOfficeProjectionUsesRoleTasksAndSessionFallback(t *testing.T) {
+func TestOfficeProjectionUsesCampfireAndStatusFallback(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	sessions := []Session{{ID: "one", Root: "/private/parent/project", Branch: "feature", AgentStatus: AgentStatusQuestion, Tag: SessionTagWaitingReview, Agents: map[string]PairedAgent{
 		"architect": {Status: AgentStatusQuestion},
-		"junior":    {Status: AgentStatusWorking, Todo: &TodoSummary{Tasks: []TodoTask{{Subject: "Implement task", Status: "in_progress"}}}},
+		"junior":    {Status: AgentStatusWorking},
 	}}, {ID: "two", Root: "/another/repo", AgentStatus: AgentStatusAttention}}
 	posts := []CampfireMessage{{SourceSessionID: "one", Message: "Shared update", At: now.Add(-time.Minute)}, {SourceSessionID: "two", Message: "Old update", At: now.Add(-11 * time.Minute)}}
 	result := officeSnapshotFrom(sessions, posts, nil, now)
@@ -290,7 +290,7 @@ func TestOfficeProjectionUsesRoleTasksAndSessionFallback(t *testing.T) {
 	if a.ID != "one:architect" || a.Status != "question" || a.SessionState != "review" || a.Activity != "Shared update" || a.ActivitySource != "session" {
 		t.Fatalf("architect=%+v", a)
 	}
-	if b.ID != "one:junior" || b.Activity != "Implement task" || b.ActivitySource != "task" {
+	if b.ID != "one:junior" || b.Status != "working" || b.Activity != "Shared update" || b.ActivitySource != "session" {
 		t.Fatalf("junior=%+v", b)
 	}
 	if c.ID != "two" || c.Status != "ready" || c.SessionState != "ready" || c.ActivitySource != "status" {

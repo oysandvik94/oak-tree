@@ -24,7 +24,7 @@ func snapshotFixture(t *testing.T, dir string) {
 	now := time.Now().UTC()
 	older := now.Add(-time.Hour)
 	records := map[string]any{
-		"sessions/atlas.json":                Session{ID: "atlas", Root: "/synthetic/sample-project", Branch: "feature/example", Name: "Atlas", AgentStatus: AgentStatusWorking, AgentStatusUpdatedAt: &now, UpdatedAt: now, Todo: &TodoSummary{Total: 2, Completed: 1, InProgress: 1}, PR: &PRInfo{Found: true, Number: 42, Title: "Export the real dashboard", State: "OPEN", ChecksState: "pass", ReviewDecision: "APPROVED", RefreshedAt: now.Add(-3 * time.Minute)}},
+		"sessions/atlas.json":                Session{ID: "atlas", Root: "/synthetic/sample-project", Branch: "feature/example", Name: "Atlas", AgentStatus: AgentStatusWorking, AgentStatusUpdatedAt: &now, UpdatedAt: now, PR: &PRInfo{Found: true, Number: 42, Title: "Export the real dashboard", State: "OPEN", ChecksState: "pass", ReviewDecision: "APPROVED", RefreshedAt: now.Add(-3 * time.Minute)}},
 		"sessions/cedar.json":                Session{ID: "cedar", Name: "Cedar", AgentStatus: AgentStatusQuestion, AgentStatusUpdatedAt: &older, UpdatedAt: now.Add(-time.Minute)},
 		"sessions/birch.json":                Session{ID: "birch", Name: "Birch folded participant", AgentStatus: AgentStatusIdle, AgentStatusUpdatedAt: &now},
 		"sessions/ready.json":                Session{ID: "ready", Name: "Ready session", AgentStatus: AgentStatusIdle, AgentStatusUpdatedAt: &now},

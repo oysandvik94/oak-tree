@@ -91,8 +91,7 @@ func newCampfireReadHookCommand() *cobra.Command {
 
 func newAgentEventHookCommand() *cobra.Command {
 	var quiet bool
-	var oakSession, tmuxPane, eventName, cwd, sessionID, sessionFile, todoJSON, activityKind, activityMessage, legacyAgent, agentRole, sessionName string
-	var todoTotal, todoPending, todoInProgress, todoCompleted int
+	var oakSession, tmuxPane, eventName, cwd, sessionID, sessionFile, activityKind, activityMessage, legacyAgent, agentRole, sessionName string
 	cmd := &cobra.Command{
 		Use:          "agent-event",
 		SilenceUsage: true,
@@ -111,12 +110,6 @@ func newAgentEventHookCommand() *cobra.Command {
 			} else {
 				event.OakSessionID, event.TmuxPaneID, event.Event, event.Cwd, event.SessionID, event.SessionFile = oakSession, tmuxPane, eventName, cwd, sessionID, sessionFile
 				event.ActivityKind, event.ActivityMessage, event.AgentRole, event.SessionName = activityKind, activityMessage, agentRole, sessionName
-				if eventName == "todo" {
-					event.Todo = &oaktree.TodoSummary{Total: todoTotal, Pending: todoPending, InProgress: todoInProgress, Completed: todoCompleted}
-					if todoJSON != "" {
-						err = json.Unmarshal([]byte(todoJSON), &event.Todo.Tasks)
-					}
-				}
 			}
 			if err == nil {
 				err = svc.HandleAgentEvent(cmd.Context(), event)
@@ -141,11 +134,6 @@ func newAgentEventHookCommand() *cobra.Command {
 	cmd.Flags().StringVar(&sessionName, "session-name", "", "Session display name")
 	cmd.Flags().StringVar(&legacyAgent, "agent", "", "Deprecated compatibility flag")
 	_ = cmd.Flags().MarkHidden("agent")
-	cmd.Flags().IntVar(&todoTotal, "todo-total", 0, "Visible todo count")
-	cmd.Flags().IntVar(&todoPending, "todo-pending", 0, "Pending todo count")
-	cmd.Flags().IntVar(&todoInProgress, "todo-in-progress", 0, "In-progress todo count")
-	cmd.Flags().IntVar(&todoCompleted, "todo-completed", 0, "Completed todo count")
-	cmd.Flags().StringVar(&todoJSON, "todo-json", "", "Visible todo tasks as JSON")
 	cmd.Flags().StringVar(&activityKind, "activity-kind", "", "Campfire activity kind")
 	cmd.Flags().StringVar(&activityMessage, "activity-message", "", "Campfire activity message")
 	return cmd

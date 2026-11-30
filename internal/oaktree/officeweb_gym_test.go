@@ -258,27 +258,24 @@ func TestOfficeGymLife(t *testing.T) {
 	}
 	script := officeGymScript(t, "exercises", "state", "partners", "motion") + `
 const assert=(condition,message)=>{if(!condition)throw new Error(message);};
-assert(todoLoad(undefined)===null,'unavailable todos invent progress');
-for(const [completed,level] of [[0,0],[1,1],[3,3],[99,4],[0,0]])assert(todoLoad({completed}).level===level,'load does not reflect current completed todos');
 const data=gymAgents([
- {id:'pair:architect',sessionId:'pair',role:'architect',status:'working',todo:{completed:3}},
- {id:'pair:junior',sessionId:'pair',role:'junior',status:'ready',todo:{completed:1}},
+ {id:'pair:architect',sessionId:'pair',role:'architect',status:'working'},
+ {id:'pair:junior',sessionId:'pair',role:'junior',status:'ready'},
 ]);
-assert(todoLoad(data[0].todo).level===3&&todoLoad(data[1].todo).level===1,'partner loads were aggregated');
 const actors=new Map(data.map((data,index)=>[data.id,{data,identity:index,state:agentState(data),position:{x:index?-1.15:0,z:index?.25:0},station:{kind:index?'spotter':'floor'},path:[],arrivedAt:0,rotationAt:10}]));
 const a=actors.get('pair:architect'),b=actors.get('pair:junior');
 updatePartners(actors,.4);
 assert(!a.partnerMoment&&!b.partnerMoment,'floor rest invents an aimless plate carry');
 const layout=layoutFor({working:6,question:6,ready:6,review:6,blocked:6});
-for(const station of layout.equipment)for(const level of [0,4]){
- const load=plateLoadingFor(station,level);
+for(const station of layout.equipment){
+ const load=plateLoadingFor(station);
  if(['squat-rack','deadlift-platform','bench-press','leg-press'].includes(station.kind)){
   assert(load&&load.target.x>station.position.x&&Math.abs(load.position.x-load.target.x-.55)<1e-8,'loading misses the sleeve');
   const path=stationRoute(layout,{x:-22,z:9.3},{kind:'spotter',equipmentId:station.id,position:load.pickup});
   assert(Math.hypot(path.at(-1).x-load.pickup.x,path.at(-1).z-load.pickup.z)<.01,'loading route misses the plate stand');
  }else assert(!load,'stack machine asks for a weight plate');
 }
-a.loading=plateLoadingFor(layout.equipment[0],3);a.loading.stage='waiting';
+a.loading=plateLoadingFor(layout.equipment[0]);a.loading.stage='waiting';
 updatePartners(actors,.5);
 assert(a.partnerMoment?.type==='plate-handoff'&&b.partnerMoment?.giver,'nearby partner does not supply the reserved machine');
 const moment=a.partnerMoment;
@@ -392,12 +389,11 @@ assert(failures.size===Object.keys(exercises).length,'exercises share an indisti
 	}
 }
 
-func TestOfficeGymCachedInspectorData(t *testing.T) {
-	todo := &TodoSummary{Total: 1, InProgress: 1, Tasks: []TodoTask{{Subject: "Current work", Status: "in_progress"}}}
+func TestOfficeGymCachedInspectorPR(t *testing.T) {
 	pr := &PRInfo{Found: true, Number: 42, ChecksState: "success"}
-	snapshot := officeSnapshotFrom([]Session{{ID: "gym", Root: "/project", AgentStatus: AgentStatusWorking, Todo: todo, PR: pr}}, nil, nil, time.Now())
-	if len(snapshot.Agents) != 1 || snapshot.Agents[0].Todo != todo || snapshot.Agents[0].PR != pr {
-		t.Fatalf("missing cached inspector data: %+v", snapshot.Agents)
+	snapshot := officeSnapshotFrom([]Session{{ID: "gym", Root: "/project", AgentStatus: AgentStatusWorking, PR: pr}}, nil, nil, time.Now())
+	if len(snapshot.Agents) != 1 || snapshot.Agents[0].PR != pr {
+		t.Fatalf("missing cached inspector PR: %+v", snapshot.Agents)
 	}
 }
 

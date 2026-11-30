@@ -57,7 +57,7 @@ export default function (pi) {
     if (role && !extra.agent_role) args.push("--agent-role", role);
     for (const [key, value] of Object.entries(extra)) {
       if (value === undefined || value === null || value === "") continue;
-      if (!["tmux_pane", "cwd", "session_id", "session_file", "todo_total", "todo_pending", "todo_in_progress", "todo_completed", "todo_json", "activity_kind", "activity_message", "agent_role", "session_name"].includes(key)) continue;
+      if (!["tmux_pane", "cwd", "session_id", "session_file", "activity_kind", "activity_message", "agent_role", "session_name"].includes(key)) continue;
       args.push("--" + key.replaceAll("_", "-"), String(value));
     }
     for (let attempt = 0; attempt < 100; attempt++) {
@@ -79,24 +79,6 @@ export default function (pi) {
   let currentIdentity;
   const officeQuestionBridge = createOfficeQuestionBridge(pi, () => currentIdentity);
   let officeBridgeWarningShown = false;
-  const todoSummary = (details) => {
-    if (!Array.isArray(details?.tasks)) return;
-    const summary = { todo_total: 0, todo_pending: 0, todo_in_progress: 0, todo_completed: 0, todo_json: "[]" };
-    const tasks = [];
-    for (const task of details.tasks) {
-      if (!["pending", "in_progress", "completed"].includes(task?.status) || typeof task?.subject !== "string" || !task.subject.trim()) continue;
-      const key = "todo_" + task.status;
-      summary[key]++;
-      summary.todo_total++;
-      tasks.push({ subject: task.subject.trim(), status: task.status });
-    }
-    summary.todo_json = JSON.stringify(tasks);
-    return summary;
-  };
-  const reportTodos = async (ctx, details) => {
-    const summary = todoSummary(details);
-    if (summary) await hook("todo", { ...identity(ctx), ...summary });
-  };
   async function start(ctx) {
     if (role && ctx.hasUI) {
       const tabs = role === "architect" ? "[ Architect ]   Junior" : "  Architect   [ Junior ]";
@@ -118,12 +100,6 @@ export default function (pi) {
         ctx.ui.notify("Office question bridge unavailable; answer questions in the terminal.", "warning");
       }
     }
-    let latest = { tasks: [] };
-    for (const entry of ctx.sessionManager.getBranch()) {
-      const message = entry?.type === "message" ? entry.message : undefined;
-      if (message?.role === "toolResult" && message.toolName === "todo" && Array.isArray(message.details?.tasks)) latest = message.details;
-    }
-    await reportTodos(ctx, latest);
     registerCampfireTool();
     registerCampfireReadTool();
     registerCoordinationTool();
@@ -267,7 +243,6 @@ export default function (pi) {
   pi.on("tool_execution_end", async (event, ctx) => {
     if (registered && ctx.mode === "tui" && event.isError === true) officeQuestionBridge.recordToolFailure();
     officeQuestionBridge.endTool(event.toolCallId);
-    if (event.toolName === "todo" && !event.isError) await reportTodos(ctx, event.result?.details);
     if (event.toolName !== "ask_user_question") return;
     const questionHook = externalQuestionHook;
     externalQuestion = undefined;

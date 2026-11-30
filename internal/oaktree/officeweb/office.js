@@ -7,7 +7,7 @@ const $ = id => document.getElementById(id);
 const canvas = $("office"), stage = $("stage");
 const actors = new Map(), rosterRows = new Map(), speechNodes = new Map();
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const sourceNames = {task:"CURRENT TASK", session:"CAMPFIRE UPDATE", status:"AGENT STATUS"};
+const sourceNames = {session:"CAMPFIRE UPDATE", status:"AGENT STATUS"};
 // Undefined allows automatic selection; null preserves an explicit deselection.
 let selectedID, focusPending = false;
 let connected = false, polling = false, pollTimer, view = null, renderingError = "";
@@ -180,7 +180,7 @@ function updateInspector() {
   for (const [id, row] of rosterRows) row.setAttribute("aria-pressed", String(id === selectedID));
   if (!actor) return;
   const data = actor.data;
-  renderTasksAndPR(data);
+  renderPR(data);
   $("selected-project").textContent = data.name || data.project;
   $("selected-role").textContent = data.role || "Agent";
   $("selected-status").textContent = statusLabel(data);
@@ -318,13 +318,7 @@ function applyState(payload) {
   $('stage-message').textContent = 'The gym is quiet. Start an oak-tree session to welcome an agent.';
 }
 
-function renderTasksAndPR(data) {
-  const tasks = $('selected-tasks'); tasks.replaceChildren();
-  for (const task of data.todo?.tasks || []) {
-    if (task.status === 'deleted') continue;
-    const row = document.createElement('li'); row.textContent = `${task.status.replaceAll('_',' ')} · ${task.subject}`; row.dataset.status=task.status;tasks.append(row);
-  }
-  $('tasks-section').hidden = !tasks.children.length;
+function renderPR(data) {
   const pr = $('selected-pr'); pr.replaceChildren();pr.hidden = !data.pr?.found;
   if (data.pr?.found) {
     const summary=document.createElement('p'); summary.textContent=`PR #${data.pr.number} · ${data.pr.state || 'unknown'}${data.pr.is_draft ? ' · draft' : ''} · CI ${data.pr.checks_state || 'unknown'}`;pr.append(summary);

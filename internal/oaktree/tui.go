@@ -593,7 +593,6 @@ type DashboardModel struct {
 	usageRefreshing      bool
 	motionFrame          int
 	motionTickerActive   bool
-	todoExpanded         bool
 	kanbanView           bool
 	campfireHidden       bool
 	officeOpening        bool
@@ -1436,7 +1435,6 @@ func (m DashboardModel) updateDashboard(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "v":
 		m.kanbanView = !m.kanbanView
 		m = m.normalizeCoordinationSelection()
-		m.todoExpanded = false
 		if m.svc != nil && m.svc.Store != nil {
 			if err := m.svc.Store.SaveDashboardPreferences(DashboardPreferences{KanbanView: m.kanbanView, CampfireHidden: m.campfireHidden, StatusSeenAt: m.statusSeenAt}); err != nil {
 				m.err = err
@@ -1460,12 +1458,6 @@ func (m DashboardModel) updateDashboard(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.kanbanView {
 			m = m.toggleCoordinationExpansion()
 			return m.syncStatusSeenAt().withAnimationCmd()
-		}
-		if !m.kanbanView {
-			if sel := m.currentSession(); sel != nil && sel.Todo != nil && len(sel.Todo.Tasks) > 0 {
-				m.todoExpanded = !m.todoExpanded
-				return m.withAnimationCmd()
-			}
 		}
 		return m, nil
 	case "tab":
@@ -1932,11 +1924,6 @@ func (m DashboardModel) renderSessionsPanel(width, height int) string {
 	if counts[4] > 0 {
 		maxRows = max(1, maxRows-1)
 	}
-	todoRows := 0
-	if selected := m.currentSession(); m.todoExpanded && selected != nil && selected.Todo != nil && len(selected.Todo.Tasks) > 0 && maxRows > 1 {
-		todoRows = min(len(selected.Todo.Tasks), maxRows-1)
-		maxRows -= todoRows
-	}
 	start := 0
 	if m.selected >= maxRows {
 		start = m.selected - maxRows + 1
@@ -1954,9 +1941,6 @@ func (m DashboardModel) renderSessionsPanel(width, height int) string {
 			rows = append(rows, lipgloss.NewStyle().Foreground(lipgloss.Color("203")).Bold(true).Render(fmt.Sprintf("BLOCKED · %d parked", counts[4])))
 		}
 		rows = append(rows, m.renderSessionTableRow(m.sessions[i], i == m.selected, innerWidth))
-		if i == m.selected && todoRows > 0 {
-			rows = append(rows, renderTodoTaskRows(m.sessions[i].Todo, innerWidth, todoRows)...)
-		}
 	}
 	return panelStyle.Render(strings.Join([]string{title, summary, head, strings.Join(rows, "\n")}, "\n"))
 }
@@ -2143,9 +2127,6 @@ func (m DashboardModel) renderTestingStrip(sessionIndexes []int, width int) stri
 	if branch := strings.TrimSpace(session.Branch); branch != "" {
 		details += "  " + branch
 	}
-	if todo, _, _ := todoSummaryChip(session.Todo); todo != "—" {
-		details += "  " + todo
-	}
 	details = truncateMiddle(details, max(1, width-lipgloss.Width(label)-lipgloss.Width(stateChip)-lipgloss.Width(hint)-10))
 	line := label + "  " + stateChip + "  " + lipgloss.NewStyle().Foreground(lipgloss.Color(foreground)).Background(lipgloss.Color(background)).Render(details) + "  " + lipgloss.NewStyle().Foreground(lipgloss.Color("246")).Render(hint)
 	if group := m.groupForSession(session.ID); group != nil && group.OrganizerID == session.ID {
@@ -2238,9 +2219,6 @@ func (m DashboardModel) renderKanbanCard(session Session, selected bool, width i
 	}
 	if session.GitStatus != nil {
 		meta = append(meta, gitStatusChip(session.GitStatus))
-	}
-	if todo, _, _ := todoSummaryChip(session.Todo); todo != "—" {
-		meta = append(meta, todo)
 	}
 	if usage, ok := m.usage.ForSessionIDs(sessionUsageIDs(session)); ok {
 		meta = append(meta, formatUSD(usage.TotalCostUSD))
@@ -2337,25 +2315,21 @@ func sessionDashboardBucket(session Session) int {
 	}
 }
 
-func sessionTableLine(state, session, branch, git, pr, todo, cost string, width int) string {
+func sessionTableWidths(width int) [6]int {
 	if width < 70 {
-		stateWidth := min(12, max(1, width/3))
-		sessionWidth := max(1, width-stateWidth-2)
-		return strings.Join([]string{padTableCell(state, stateWidth), truncateMiddle(session, sessionWidth)}, "  ")
+		state := min(12, max(1, width/3))
+		return [6]int{state, max(1, width-state-2)}
 	}
-	stateWidth, sessionWidth, gitWidth, prWidth, costWidth := 12, 20, 10, 12, 8
+	state, session, git, pr, cost := 12, 20, 10, 12, 8
 	if width >= 110 {
-		sessionWidth, gitWidth, prWidth, costWidth := 24, 12, 18, 10
-		branchWidth := width - stateWidth - sessionWidth - gitWidth - prWidth - 10 - costWidth - 12
-		return strings.Join([]string{padTableCell(state, stateWidth), padTableCell(session, sessionWidth), padTableCell(branch, branchWidth), padTableCell(git, gitWidth), padTableCell(pr, prWidth), padTableCell(todo, 10), padTableCell(cost, costWidth)}, "  ")
+		session, git, pr, cost = 24, 12, 18, 10
 	}
-	branchWidth := width - stateWidth - sessionWidth - gitWidth - prWidth - costWidth - 10
-	cells := []string{padTableCell(state, stateWidth), padTableCell(session, sessionWidth)}
-	if branchWidth >= 8 {
-		cells = append(cells, padTableCell(branch, branchWidth))
+	branch := width - state - session - git - pr - cost - 10
+	if branch < 8 {
+		session += branch + 2
+		branch = 0
 	}
-	cells = append(cells, padTableCell(git, gitWidth), padTableCell(pr, prWidth), padTableCell(cost, costWidth))
-	return strings.Join(cells, "  ")
+	return [6]int{state, session, branch, git, pr, cost}
 }
 
 func padTableCell(value string, width int) string {
@@ -2364,7 +2338,14 @@ func padTableCell(value string, width int) string {
 }
 
 func (m DashboardModel) renderSessionTableHeader(width int) string {
-	return lipgloss.NewStyle().Foreground(lipgloss.Color("246")).Bold(true).Render(sessionTableLine("STATE", "SESSION", "BRANCH", "GIT", "PR", "TODO", "COST", width))
+	labels := [...]string{"STATE", "SESSION", "BRANCH", "GIT", "PR", "COST"}
+	cells := make([]string, 0, len(labels))
+	for i, columnWidth := range sessionTableWidths(width - 2) {
+		if columnWidth > 0 {
+			cells = append(cells, padTableCell(labels[i], columnWidth))
+		}
+	}
+	return lipgloss.NewStyle().Foreground(lipgloss.Color("246")).Bold(true).Render("  " + strings.Join(cells, "  "))
 }
 
 func (m DashboardModel) renderSessionTableRow(session Session, selected bool, width int) string {
@@ -2382,7 +2363,6 @@ func (m DashboardModel) renderSessionTableRow(session Session, selected bool, wi
 		prColor = prStateColor(session.PR.State)
 		prBackground = tableChipBackground(prColor)
 	}
-	todo, todoColor, todoBackground := todoSummaryChip(session.Todo)
 	cost := "—"
 	costColor := "244"
 	if usage, ok := m.usage.ForSessionIDs(sessionUsageIDs(session)); ok {
@@ -2394,48 +2374,22 @@ func (m DashboardModel) renderSessionTableRow(session Session, selected bool, wi
 	if m.hasUnseenStatus(session) {
 		sessionTitle = "● " + sessionTitle
 	}
-	line := sessionTableChipLine(
+	columns := [...]tableCell{
 		tableChipCell(state, stateColor, stateBackground),
 		tablePlainCell(sessionTitle, rowForeground),
 		tablePlainCell(strings.TrimSpace(session.Branch), rowForeground),
 		tableChipCell(git, gitColor, gitBackground),
 		tableChipCell(pr, prColor, prBackground),
-		tableChipCell(todo, todoColor, todoBackground),
 		tablePlainCell(cost, costColor),
-		max(1, width-2), rowBackground, selected,
-	)
-	return renderTableSegment("▌ ", rowForeground, rowBackground, selected) + line
-}
-
-func renderTodoTaskRows(todo *TodoSummary, width, limit int) []string {
-	if todo == nil || limit <= 0 {
-		return nil
 	}
-	tasks := todo.Tasks
-	shown := min(len(tasks), limit)
-	if shown < len(tasks) {
-		shown = max(0, shown-1)
-	}
-	rows := make([]string, 0, limit)
-	for _, task := range tasks[:shown] {
-		icon, color := "○", "246"
-		switch task.Status {
-		case "in_progress":
-			icon, color = "◐", "214"
-		case "completed":
-			icon, color = "✓", "82"
+	cells := make([]string, 0, len(columns))
+	for i, columnWidth := range sessionTableWidths(width - 2) {
+		if columnWidth > 0 {
+			cells = append(cells, renderTableCell(columns[i], columnWidth, rowBackground, selected))
 		}
-		prefix := renderTableSegment("│ "+strings.Repeat(" ", 14), "229", "#2d2f38", false)
-		marker := renderTableSegment(icon+" ", color, "#2d2f38", true)
-		subjectWidth := max(1, width-18)
-		subject := truncateMiddle(task.Subject, subjectWidth)
-		rows = append(rows, prefix+marker+renderTableSegment(subject+strings.Repeat(" ", max(0, subjectWidth-lipgloss.Width(subject))), "252", "#2d2f38", false))
 	}
-	if shown < len(tasks) {
-		label := fmt.Sprintf("… %d more", len(tasks)-shown)
-		rows = append(rows, renderTableSegment("│ "+strings.Repeat(" ", 16)+padTableCell(label, max(1, width-18)), "246", "#2d2f38", false))
-	}
-	return rows
+	separator := renderTableSegment("  ", "", rowBackground, selected)
+	return renderTableSegment("▌ ", rowForeground, rowBackground, selected) + strings.Join(cells, separator)
 }
 
 func sessionTableStateChip(session Session) (string, string, string) {
@@ -2464,21 +2418,6 @@ func agentStateChipAtFrame(status AgentStatus, frame int) (string, string, strin
 		return workingStateChip(frame), "214", "#4a3818"
 	default:
 		return " READY", "82", "#244b2b"
-	}
-}
-
-func todoSummaryChip(todo *TodoSummary) (string, string, string) {
-	if todo == nil || todo.Total == 0 {
-		return "—", "244", ""
-	}
-	progress := fmt.Sprintf("%d/%d", todo.Completed, todo.Total)
-	switch {
-	case todo.InProgress > 0:
-		return "◐ " + progress, "214", tableChipBackground("214")
-	case todo.Completed == todo.Total:
-		return "✓ " + progress, "82", tableChipBackground("82")
-	default:
-		return "○ " + progress, "246", tableChipBackground("246")
 	}
 }
 
@@ -2532,28 +2471,6 @@ type tableCell struct {
 	fg   string
 	bg   string
 	chip bool
-}
-
-func sessionTableChipLine(state, session, branch, git, pr, todo, cost tableCell, width int, rowBackground string, selected bool) string {
-	separator := renderTableSegment("  ", "", rowBackground, selected)
-	if width < 70 {
-		stateWidth := min(12, max(1, width/3))
-		sessionWidth := max(1, width-stateWidth-2)
-		return renderTableCell(state, stateWidth, rowBackground, selected) + separator + renderTableCell(session, sessionWidth, rowBackground, selected)
-	}
-	stateWidth, sessionWidth, gitWidth, prWidth, costWidth := 12, 20, 10, 12, 8
-	if width >= 110 {
-		sessionWidth, gitWidth, prWidth, costWidth := 24, 12, 18, 10
-		branchWidth := width - stateWidth - sessionWidth - gitWidth - prWidth - 10 - costWidth - 12
-		return strings.Join([]string{renderTableCell(state, stateWidth, rowBackground, selected), renderTableCell(session, sessionWidth, rowBackground, selected), renderTableCell(branch, branchWidth, rowBackground, selected), renderTableCell(git, gitWidth, rowBackground, selected), renderTableCell(pr, prWidth, rowBackground, selected), renderTableCell(todo, 10, rowBackground, selected), renderTableCell(cost, costWidth, rowBackground, selected)}, separator)
-	}
-	branchWidth := width - stateWidth - sessionWidth - gitWidth - prWidth - costWidth - 10
-	cells := []string{renderTableCell(state, stateWidth, rowBackground, selected), renderTableCell(session, sessionWidth, rowBackground, selected)}
-	if branchWidth >= 8 {
-		cells = append(cells, renderTableCell(branch, branchWidth, rowBackground, selected))
-	}
-	cells = append(cells, renderTableCell(git, gitWidth, rowBackground, selected), renderTableCell(pr, prWidth, rowBackground, selected), renderTableCell(cost, costWidth, rowBackground, selected))
-	return strings.Join(cells, separator)
 }
 
 func renderTableCell(cell tableCell, width int, rowBackground string, selected bool) string {
@@ -2960,11 +2877,6 @@ func (m DashboardModel) footerBindings() []key.Binding {
 		if m.kanbanView {
 			if selected := m.currentSession(); selected != nil && m.groupForSession(selected.ID) != nil {
 				bindings = append(bindings, key.NewBinding(key.WithKeys("space"), key.WithHelp("space", "fold")))
-			}
-		}
-		if !m.kanbanView {
-			if selected := m.currentSession(); selected != nil && selected.Todo != nil && len(selected.Todo.Tasks) > 0 {
-				bindings = append(bindings, key.NewBinding(key.WithKeys("space"), key.WithHelp("space", "todo")))
 			}
 		}
 		return append(bindings,

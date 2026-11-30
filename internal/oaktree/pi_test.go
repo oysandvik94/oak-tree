@@ -21,7 +21,7 @@ func TestEnsurePiExtensionContainsLifecycleAndQuestionTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"session_start", "agent_settled", "session_shutdown", "registerTool", "registerCommand(\"oak-tree\"", "Usage: /oak-tree switch|register", "pi.registerShortcut(\"alt+a\"", "args.trim() === \"switch\"", "managed: ctx.mode === \"tui\"", "!extra.managed", "tmux_pane", "getAllTools", "question", "promptGuidelines: [", "promptSnippet:", "executionMode: \"sequential\"", "rpiv:ask-user:prompt", "ask_user_question", "@eko24ive/pi-ask:started", "@eko24ive/pi-ask:completed", "tool.name === \"ask_user\"", "tool_execution_end", "result.code === 0", "todoSummary", "message.toolName === \"todo\"", "event.toolName === \"todo\"", "todo_in_progress", "todo_json", "task.subject.trim()", "campfire_update", "campfire_read", "campfire-read", "activity_kind", "activity_message", "StringEnum", "meaningful plan", "starting a distinct phase", "delegating work", "notable delegated result", "prefer a useful update over silence", "shared room, not a status API", "write in first person", "genuine difficulty", "This is hard", "I’m proud of this one", "Back to the trace", "do not flatten every post", "name the task and destination", "Handing auth cleanup", "Skip campfire_update only", "never invent feelings", "ambient awareness", "not a coordination channel", "Do not poll Campfire"} {
+	for _, want := range []string{"session_start", "agent_settled", "session_shutdown", "registerTool", "registerCommand(\"oak-tree\"", "Usage: /oak-tree switch|register", "pi.registerShortcut(\"alt+a\"", "args.trim() === \"switch\"", "managed: ctx.mode === \"tui\"", "!extra.managed", "tmux_pane", "getAllTools", "question", "promptGuidelines: [", "promptSnippet:", "executionMode: \"sequential\"", "rpiv:ask-user:prompt", "ask_user_question", "@eko24ive/pi-ask:started", "@eko24ive/pi-ask:completed", "tool.name === \"ask_user\"", "tool_execution_end", "result.code === 0", "campfire_update", "campfire_read", "campfire-read", "activity_kind", "activity_message", "StringEnum", "meaningful plan", "starting a distinct phase", "delegating work", "notable delegated result", "prefer a useful update over silence", "shared room, not a status API", "write in first person", "genuine difficulty", "This is hard", "I’m proud of this one", "Back to the trace", "do not flatten every post", "name the task and destination", "Handing auth cleanup", "Skip campfire_update only", "never invent feelings", "ambient awareness", "not a coordination channel", "Do not poll Campfire"} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("extension missing %q", want)
 		}
@@ -234,44 +234,6 @@ func TestHandleAgentEventAgentStartClearsParkedTags(t *testing.T) {
 		if got.AgentStatus != AgentStatusWorking {
 			t.Fatalf("%s status = %q, want working", session.ID, got.AgentStatus)
 		}
-	}
-}
-
-func TestHandleAgentEventStoresTodoSummaryWithoutChangingAgentStatus(t *testing.T) {
-	state := t.TempDir()
-	store := NewStore(state)
-	updatedAt := time.Now().UTC().Add(-time.Minute)
-	if err := store.SaveSession(Session{ID: "oak-todo", RightPaneID: "%2", AgentStatus: AgentStatusWorking, AgentStatusUpdatedAt: &updatedAt, CreatedAt: time.Now().UTC()}); err != nil {
-		t.Fatal(err)
-	}
-	svc := NewService(Paths{StateDir: state}, store, &stubRunner{})
-	summary := &TodoSummary{
-		Total: 4, Pending: 2, InProgress: 1, Completed: 1,
-		Tasks: []TodoTask{
-			{Subject: "Pending one", Status: "pending"},
-			{Subject: "Active task", Status: "in_progress"},
-			{Subject: "Done task", Status: "completed"},
-			{Subject: "Pending two", Status: "pending"},
-		},
-	}
-	if err := svc.HandleAgentEvent(context.Background(), AgentEvent{OakSessionID: "oak-todo", Event: "todo", Todo: summary}); err != nil {
-		t.Fatal(err)
-	}
-	got, err := store.LoadSession("oak-todo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Todo == nil || !reflect.DeepEqual(got.Todo, summary) {
-		t.Fatalf("todo summary = %#v, want %#v", got.Todo, summary)
-	}
-	if got.AgentStatus != AgentStatusWorking || got.AgentStatusUpdatedAt == nil || !got.AgentStatusUpdatedAt.Equal(updatedAt) {
-		t.Fatalf("todo event changed agent status: %#v", got)
-	}
-	if err := svc.HandleAgentEvent(context.Background(), AgentEvent{OakSessionID: "oak-todo", Event: "todo", Todo: &TodoSummary{Total: 2, Pending: 1}}); err == nil {
-		t.Fatal("invalid todo summary was accepted")
-	}
-	if err := svc.HandleAgentEvent(context.Background(), AgentEvent{OakSessionID: "oak-todo", Event: "todo", Todo: &TodoSummary{Total: 1, Pending: 1, Tasks: []TodoTask{{Subject: "Wrong status", Status: "completed"}}}}); err == nil {
-		t.Fatal("todo details inconsistent with counts were accepted")
 	}
 }
 

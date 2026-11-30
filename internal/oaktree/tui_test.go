@@ -320,12 +320,12 @@ func TestKanbanShowsTestingSessionInFocusStrip(t *testing.T) {
 	model.width, model.height = 180, 26
 	model.kanbanView = true
 	model.sessions = []Session{
-		{ID: "testing", Root: "/repo/accounting-consumer", Branch: "esb_login", AgentStatus: AgentStatusWorking, Tag: SessionTagTesting, Todo: &TodoSummary{Total: 26, Completed: 25}},
+		{ID: "testing", Root: "/repo/sample-project", Branch: "feature/preview", AgentStatus: AgentStatusWorking, Tag: SessionTagTesting},
 		{ID: "question", Root: "/repo/identity", AgentStatus: AgentStatusQuestion},
 	}
 
 	rendered := model.View().Content
-	for _, want := range []string{"2 active", "TESTING NOW", "WORKING", "accounting-consumer", "esb_login", "25/26", "QUESTION 1"} {
+	for _, want := range []string{"2 active", "TESTING NOW", "WORKING", "sample-project", "feature/preview", "QUESTION 1"} {
 		if !strings.Contains(rendered, want) {
 			t.Fatalf("kanban testing strip missing %q: %q", want, rendered)
 		}
@@ -535,74 +535,6 @@ func TestSessionTableSemanticChipsUseExpectedIconsAndColors(t *testing.T) {
 	}
 }
 
-func TestTodoSummaryChipShowsTaskProgress(t *testing.T) {
-	for _, tc := range []struct {
-		todo  *TodoSummary
-		label string
-		color string
-	}{
-		{nil, "—", "244"},
-		{&TodoSummary{}, "—", "244"},
-		{&TodoSummary{Total: 3, Pending: 2, InProgress: 1}, "◐ 0/3", "214"},
-		{&TodoSummary{Total: 3, Pending: 2, Completed: 1}, "○ 1/3", "246"},
-		{&TodoSummary{Total: 3, Completed: 3}, "✓ 3/3", "82"},
-	} {
-		label, color, _ := todoSummaryChip(tc.todo)
-		if label != tc.label || color != tc.color {
-			t.Fatalf("todoSummaryChip(%#v) = %q, %q; want %q, %q", tc.todo, label, color, tc.label, tc.color)
-		}
-	}
-}
-
-func TestSpaceExpandsSelectedSessionTodoTasksInline(t *testing.T) {
-	model := NewDashboardModel(&Service{}, Config{})
-	model.width, model.height = 140, 24
-	model.sessions = []Session{{
-		ID: "todo", Root: "/repo/todo", AgentStatus: AgentStatusWorking,
-		Todo: &TodoSummary{Total: 3, Pending: 1, InProgress: 1, Completed: 1, Tasks: []TodoTask{
-			{Subject: "Pending task", Status: "pending"},
-			{Subject: "Active task", Status: "in_progress"},
-			{Subject: "Completed task", Status: "completed"},
-		}},
-	}}
-
-	if rendered := model.View().Content; strings.Contains(rendered, "Pending task") || !strings.Contains(rendered, "space") {
-		t.Fatalf("collapsed dashboard = %q, want todo key but no task details", rendered)
-	}
-	updated, _ := model.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeySpace}))
-	next := updated.(DashboardModel)
-	if !next.todoExpanded {
-		t.Fatal("space did not expand todo details")
-	}
-	for _, want := range []string{"○ Pending task", "◐ Active task", "✓ Completed task"} {
-		if rendered := next.View().Content; !strings.Contains(rendered, want) {
-			t.Fatalf("expanded dashboard missing %q: %q", want, rendered)
-		}
-	}
-	updated, _ = next.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeySpace}))
-	if updated.(DashboardModel).todoExpanded {
-		t.Fatal("second space did not collapse todo details")
-	}
-}
-
-func TestExpandedTodoTasksStayWithinDashboardHeight(t *testing.T) {
-	model := NewDashboardModel(&Service{}, Config{})
-	model.width, model.height, model.todoExpanded = 100, 16, true
-	tasks := make([]TodoTask, 20)
-	for i := range tasks {
-		tasks[i] = TodoTask{Subject: fmt.Sprintf("Task %d", i+1), Status: "pending"}
-	}
-	model.sessions = []Session{{ID: "todo", Root: "/repo/todo", Todo: &TodoSummary{Total: len(tasks), Pending: len(tasks), Tasks: tasks}}}
-
-	rendered := model.View().Content
-	if got := lipgloss.Height(rendered); got != model.height {
-		t.Fatalf("expanded dashboard height = %d, want %d", got, model.height)
-	}
-	if !strings.Contains(rendered, "more") {
-		t.Fatalf("expanded dashboard did not summarize clipped tasks: %q", rendered)
-	}
-}
-
 func TestWorkingStateChipAnimatesAtStableWidth(t *testing.T) {
 	first := workingStateChip(0)
 	second := workingStateChip(3)
@@ -663,7 +595,7 @@ func TestDenseTableKeepsSelectedRowVisibleAndFitsCompactWidths(t *testing.T) {
 	if !strings.Contains(lines[len(lines)-1], "KEYS") {
 		t.Fatalf("footer is not pinned: %q", lines[len(lines)-1])
 	}
-	for _, width := range []int{70, 80, 95, 120} {
+	for _, width := range []int{70, 80, 95, 115, 116, 120} {
 		model.width = width
 		for _, line := range strings.Split(model.View().Content, "\n") {
 			if lipgloss.Width(line) > width {
@@ -685,10 +617,10 @@ func TestDenseTableCountsUsePrioritySemanticsAndShowsWideData(t *testing.T) {
 		{ID: "working-review", Root: "/repo/working-review", Branch: "feature/review", AgentStatus: AgentStatusWorking, Tag: SessionTagWaitingReview},
 		{ID: "review", Root: "/repo/review", Tag: SessionTagWaitingReview},
 		{ID: "blocked", Root: "/repo/blocked", Tag: SessionTagBlocked},
-		{ID: "idle", Root: "/repo/idle", AgentSessionIDs: []string{usageID}, Todo: &TodoSummary{Total: 3, Pending: 1, InProgress: 1, Completed: 1}, GitStatus: &GitStatus{Clean: false, Ahead: 1}, PR: &PRInfo{Found: true, Number: 42, State: "OPEN"}},
+		{ID: "idle", Root: "/repo/idle", AgentSessionIDs: []string{usageID}, GitStatus: &GitStatus{Clean: false, Ahead: 1}, PR: &PRInfo{Found: true, Number: 42, State: "OPEN"}},
 	}
 	rendered := model.View().Content
-	for _, want := range []string{"2 active", "needs-you 0", "working 1", "ready 1", "review 4", "blocked 1", "REVIEW · 4 parked", "BLOCKED · 1 parked", "STATE", "SESSION", "BRANCH", "GIT", "PR", "TODO", "COST", "changes ↑", "#42 open", "◐ 1/3", "$1.25"} {
+	for _, want := range []string{"2 active", "needs-you 0", "working 1", "ready 1", "review 4", "blocked 1", "REVIEW · 4 parked", "BLOCKED · 1 parked", "STATE", "SESSION", "BRANCH", "GIT", "PR", "COST", "changes ↑", "#42 open", "$1.25"} {
 		if !strings.Contains(rendered, want) {
 			t.Fatalf("dense table missing %q: %q", want, rendered)
 		}
@@ -704,12 +636,12 @@ func TestDenseTableCountsUsePrioritySemanticsAndShowsWideData(t *testing.T) {
 
 func TestDenseTableSeparatesProjectAndBranch(t *testing.T) {
 	model := NewDashboardModel(&Service{}, Config{})
-	session := Session{Root: "/repo/project", Branch: "feature/example"}
+	session := Session{Root: "/repo/project", Name: "project", Branch: "feature/dashboard-branch-context-is-kept-readable"}
 	row := model.renderSessionTableRow(session, false, 140)
-	if strings.Count(row, "project") != 1 || strings.Count(row, "feature/example") != 1 {
-		t.Fatalf("row = %q, want project and branch rendered once", row)
+	if strings.Count(row, "project") != 1 || strings.Count(row, session.Branch) != 1 {
+		t.Fatalf("row = %q, want project and full branch rendered once", row)
 	}
-	if strings.Contains(row, "project · feature/example") {
+	if strings.Contains(row, "project · "+session.Branch) {
 		t.Fatalf("row = %q, want branch separated from session column", row)
 	}
 }

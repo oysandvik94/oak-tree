@@ -58,14 +58,3 @@ func TestPairedAgentEventsAggregateAndSelectPane(t *testing.T) {
 		t.Fatalf("acknowledged status = %q", got.AgentStatus)
 	}
 }
-
-func TestPairedAgentTodosCombine(t *testing.T) {
-	agents := map[string]PairedAgent{
-		"architect": {Todo: &TodoSummary{Total: 1, Pending: 1, Tasks: []TodoTask{{Subject: "design", Status: "pending"}}}},
-		"junior":    {Todo: &TodoSummary{Total: 1, Completed: 1, Tasks: []TodoTask{{Subject: "build", Status: "completed"}}}},
-	}
-	got := pairedAgentTodos(agents)
-	if got.Total != 2 || got.Pending != 1 || got.Completed != 1 || len(got.Tasks) != 2 || got.Tasks[0].Subject != "design" {
-		t.Fatalf("combined todos = %#v", got)
-	}
-}

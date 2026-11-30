@@ -17,17 +17,16 @@ const (
 )
 
 type AgentEvent struct {
-	OakSessionID    string       `json:"oak_session_id"`
-	AgentRole       string       `json:"agent_role,omitempty"`
-	TmuxPaneID      string       `json:"tmux_pane_id,omitempty"`
-	Event           string       `json:"event"`
-	Cwd             string       `json:"cwd,omitempty"`
-	SessionID       string       `json:"session_id,omitempty"`
-	SessionFile     string       `json:"session_file,omitempty"`
-	SessionName     string       `json:"session_name,omitempty"`
-	Todo            *TodoSummary `json:"todo,omitempty"`
-	ActivityKind    string       `json:"activity_kind,omitempty"`
-	ActivityMessage string       `json:"activity_message,omitempty"`
+	OakSessionID    string `json:"oak_session_id"`
+	AgentRole       string `json:"agent_role,omitempty"`
+	TmuxPaneID      string `json:"tmux_pane_id,omitempty"`
+	Event           string `json:"event"`
+	Cwd             string `json:"cwd,omitempty"`
+	SessionID       string `json:"session_id,omitempty"`
+	SessionFile     string `json:"session_file,omitempty"`
+	SessionName     string `json:"session_name,omitempty"`
+	ActivityKind    string `json:"activity_kind,omitempty"`
+	ActivityMessage string `json:"activity_message,omitempty"`
 }
 
 func ParseAgentEvent(r io.Reader) (AgentEvent, error) {
@@ -109,11 +108,6 @@ func (s *Service) HandleAgentEvent(ctx context.Context, event AgentEvent) error 
 	if len(session.Agents) > 0 {
 		return errors.New("paired agent event missing role")
 	}
-	if event.Event == "todo" {
-		if err := validateTodoSummary(event.Todo); err != nil {
-			return err
-		}
-	}
 	if event.Event == "campfire" {
 		if err := validateCampfireMessage(event.ActivityKind, event.ActivityMessage); err != nil {
 			return err
@@ -156,10 +150,6 @@ func (s *Service) HandleAgentEvent(ctx context.Context, event AgentEvent) error 
 			stored.AgentStatus = AgentStatusQuestion
 		case "agent_settled":
 			stored.AgentStatus = AgentStatusAttention
-		case "todo":
-			summary := *event.Todo
-			stored.Todo = &summary
-			return nil
 		case "campfire":
 			return nil
 		default:
@@ -190,11 +180,6 @@ func (s *Service) HandleAgentEvent(ctx context.Context, event AgentEvent) error 
 func (s *Service) handlePairedAgentEvent(ctx context.Context, session *Session, event AgentEvent) error {
 	if event.AgentRole != "architect" && event.AgentRole != "junior" {
 		return errors.New("unknown paired agent role")
-	}
-	if event.Event == "todo" {
-		if err := validateTodoSummary(event.Todo); err != nil {
-			return err
-		}
 	}
 	if event.Event == "campfire" {
 		if err := validateCampfireMessage(event.ActivityKind, event.ActivityMessage); err != nil {
@@ -251,16 +236,13 @@ func (s *Service) handlePairedAgentEvent(ctx context.Context, session *Session, 
 			agent.Status = AgentStatusQuestion
 		case "agent_settled":
 			agent.Status = AgentStatusAttention
-		case "todo":
-			agent.Todo = event.Todo
 		case "campfire":
 		default:
 			return fmt.Errorf("unknown agent event %q", event.Event)
 		}
 		stored.Agents[event.AgentRole] = agent
 		stored.AgentStatus = pairedAgentStatus(stored.Agents)
-		stored.Todo = pairedAgentTodos(stored.Agents)
-		if event.Event != "todo" && event.Event != "campfire" {
+		if event.Event != "campfire" {
 			stored.AgentStatusUpdatedAt = &now
 		}
 		current = stored.AgentStatus
@@ -292,23 +274,6 @@ func pairedAgentStatus(agents map[string]PairedAgent) AgentStatus {
 		}
 	}
 	return AgentStatusUnknown
-}
-
-func pairedAgentTodos(agents map[string]PairedAgent) *TodoSummary {
-	var combined *TodoSummary
-	for _, role := range []string{"architect", "junior"} {
-		if todo := agents[role].Todo; todo != nil {
-			if combined == nil {
-				combined = &TodoSummary{}
-			}
-			combined.Total += todo.Total
-			combined.Pending += todo.Pending
-			combined.InProgress += todo.InProgress
-			combined.Completed += todo.Completed
-			combined.Tasks = append(combined.Tasks, todo.Tasks...)
-		}
-	}
-	return combined
 }
 
 func unparkSession(session *Session) {
@@ -363,34 +328,6 @@ func validateCampfireMessage(kind, message string) error {
 
 func campfireRateLimitExempt(kind string) bool {
 	return kind == "snag" || kind == "milestone" || kind == "handoff"
-}
-
-func validateTodoSummary(summary *TodoSummary) error {
-	if summary == nil {
-		return errors.New("todo event missing summary")
-	}
-	if summary.Total < 0 || summary.Pending < 0 || summary.InProgress < 0 || summary.Completed < 0 || summary.Total != summary.Pending+summary.InProgress+summary.Completed {
-		return errors.New("invalid todo summary")
-	}
-	if summary.Tasks == nil {
-		return nil
-	}
-	counts := map[string]int{}
-	for _, task := range summary.Tasks {
-		if strings.TrimSpace(task.Subject) == "" || strings.ContainsAny(task.Subject, "\r\n") {
-			return errors.New("invalid todo task subject")
-		}
-		switch task.Status {
-		case "pending", "in_progress", "completed":
-			counts[task.Status]++
-		default:
-			return fmt.Errorf("invalid todo task status %q", task.Status)
-		}
-	}
-	if len(summary.Tasks) != summary.Total || counts["pending"] != summary.Pending || counts["in_progress"] != summary.InProgress || counts["completed"] != summary.Completed {
-		return errors.New("todo tasks do not match summary")
-	}
-	return nil
 }
 
 func dedupeStrings(values []string) []string {

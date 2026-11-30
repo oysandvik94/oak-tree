@@ -89,7 +89,7 @@ func officeActivityForAgent(agent officeAgentState, at time.Time) officeActivity
 			entry.Text = "Your answer is needed"
 		}
 	} else {
-		entry.Source = map[string]string{"task": "CURRENT TASK", "session": "SESSION UPDATE", "status": "SESSION STATUS"}[agent.ActivitySource]
+		entry.Source = map[string]string{"session": "SESSION UPDATE", "status": "SESSION STATUS"}[agent.ActivitySource]
 		if entry.Source == "" {
 			entry.Source = "Activity"
 		}

@@ -21,19 +21,6 @@ const (
 	SessionTagBlocked       SessionTag = "testing" // Keep the persisted value compatible with existing sessions.
 )
 
-type TodoTask struct {
-	Subject string `json:"subject"`
-	Status  string `json:"status"`
-}
-
-type TodoSummary struct {
-	Total      int        `json:"total"`
-	Pending    int        `json:"pending"`
-	InProgress int        `json:"in_progress"`
-	Completed  int        `json:"completed"`
-	Tasks      []TodoTask `json:"tasks,omitempty"`
-}
-
 type CampfireMessage struct {
 	At              time.Time `json:"at"`
 	Kind            string    `json:"kind"`
@@ -44,11 +31,10 @@ type CampfireMessage struct {
 }
 
 type PairedAgent struct {
-	PaneID      string       `json:"pane_id,omitempty"`
-	SessionID   string       `json:"session_id,omitempty"`
-	SessionFile string       `json:"session_file,omitempty"`
-	Status      AgentStatus  `json:"status,omitempty"`
-	Todo        *TodoSummary `json:"todo,omitempty"`
+	PaneID      string      `json:"pane_id,omitempty"`
+	SessionID   string      `json:"session_id,omitempty"`
+	SessionFile string      `json:"session_file,omitempty"`
+	Status      AgentStatus `json:"status,omitempty"`
 }
 
 type StickyNote struct {
@@ -86,7 +72,6 @@ type Session struct {
 	Tag                  SessionTag              `json:"tag,omitempty"`
 	TagUpdatedAt         *time.Time              `json:"tag_updated_at,omitempty"`
 	Note                 string                  `json:"note,omitempty"`
-	Todo                 *TodoSummary            `json:"todo,omitempty"`
 	Campfire             []CampfireMessage       `json:"campfire,omitempty"`
 	GitStatus            *GitStatus              `json:"-"`
 	PR                   *PRInfo                 `json:"pr,omitempty"`
